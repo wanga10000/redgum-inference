@@ -41,3 +41,7 @@ WANGA_SPEED_1=1 scripts/serve.sh worker
 ## WANGA_FUNC_4
 
 **Clamp `max_tokens` to the remaining context.** Clients that always send a large limit got HTTP 400 once the prompt grew. The limit is now reduced to what is left, counting image tokens.
+
+## WANGA_FUNC_5
+
+**Configurable legacy RAD size for conversion.** A checkpoint built by another `rad-convert` run can differ by a few hundred bytes in its string section. `REDGUM_MAIN_RAD_SIZE` and `REDGUM_DRAFT_RAD_SIZE` replace the two fixed sizes. All tensor checks stay in place.

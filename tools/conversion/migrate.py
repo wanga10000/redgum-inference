@@ -18,6 +18,7 @@ from core import Core
 from dense import Sources, verify_index
 from inputs import GIB, atomic, check, reserve, sha
 from native_table import COUNTS, PAGE, PageCodec, length, pack_rows, preamble, recover, unpack_buffer
+from planner import rad_size
 from reassemble import Codec, Layout, ROWS, identity, read, throttle
 from recover import describe, range_path
 
@@ -219,7 +220,7 @@ def run(args,source):
     root=args.output
     layout=Layout(source)
     plan=Core(layout)
-    check(layout.table==547713024 and layout.header[1]==689200123608,'Wrong legacy revision')
+    check(layout.table==547713024 and layout.header[1]==rad_size('REDGUM_MAIN_RAD_SIZE', 689200123608),'Wrong legacy revision')
     inputs=Sources(args.headers,args.cache)
     inputs.verified(args.verified)
     proof={i:json.loads((args.verified/f'shard-{i:02}.json').read_bytes()) for i in inputs.files}

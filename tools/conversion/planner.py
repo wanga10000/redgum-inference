@@ -13,7 +13,13 @@ BATCHES = ((2, 4, 17, 43, 47, 48), (3, *range(5, 14)), (14, 15, 16, *range(18, 2
            tuple(range(25, 35)), tuple(range(35, 43)))
 COUNTS = (1611, 7962, 7956, 7954, 6364)
 DRAFT = (44, 45, 46)
-SIZES = (689200123608, 8505274368)
+def rad_size(key, default):
+    # Accept another build of the legacy files. Every tensor is still checked.
+    return int(os.environ.get(key, default)) if os.environ.get('WANGA_FUNC_5') == '1' else default
+
+
+SIZES = (rad_size('REDGUM_MAIN_RAD_SIZE', 689200123608),
+         rad_size('REDGUM_DRAFT_RAD_SIZE', 8505274368))
 PLAN_HASHES = ('a19a2ff12c6ce68668115899ad16934978d5f4d119a39cb31d64776f92adf340',
                '7cb5cf14ee44f2aa6f79b53424e59be95cf9b88a01a92bf726f3e32fd33ffae7')
 
