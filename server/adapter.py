@@ -144,6 +144,13 @@ def prepare(body):
             # always enforces the final budget after decoding.
             remaining=serve.MAX_CTX-vision_input.prompt_length(ids,images)
         data['max_tokens']=min(8192,remaining)
+    elif enabled('FUNC',4):  # clamp max_tokens to the context that is left
+        key='max_completion_tokens' if 'max_completion_tokens' in data else 'max_tokens'
+        if type(data[key]) is int and data[key]>0:
+            remaining=serve.MAX_CTX-len(ids)
+            if images and data[key]>remaining-1023*len(images):
+                remaining=serve.MAX_CTX-vision_input.prompt_length(ids,images)
+            data[key]=max(1,min(data[key],remaining))
     data.update(prompt=ids,stream=True,stream_options=dict(include_usage=True))
     if images:
         if len(images)>vision_input.MAX_IMAGES or ids.count(vision_input.IMAGE)!=len(images):

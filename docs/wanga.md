@@ -37,3 +37,7 @@ WANGA_SPEED_1=1 scripts/serve.sh worker
 ## WANGA_FUNC_3
 
 **Model card sampling by default.** A request without `temperature` uses temperature 1.0 and top-p 0.95 instead of greedy decoding. Some clients never send a temperature, and long greedy replies without thinking could fall into repetition.
+
+## WANGA_FUNC_4
+
+**Clamp `max_tokens` to the remaining context.** Clients that always send a large limit got HTTP 400 once the prompt grew. The limit is now reduced to what is left, counting image tokens.
