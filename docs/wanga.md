@@ -184,3 +184,64 @@ The 512K pool (`REDGUM_DOUBLE_HISTORY=1`) was run once: two chats with 224K rese
 | 7,402 tokens | 6.72 s | 6.13 s |
 
 - The throttle limits are unchanged. Replies matched.
+
+## BetterBench
+
+[BetterBench](https://github.com/GGZ14/BetterBench) 26.12.2.2, one worker binary, three runs: all speed items off, only SPEED_2 on, all seven on. The function items 1 to 6 were on in every run, and so was the host's own CPU map.
+
+![Decode and prompt reading speed with all speed items off, only SPEED_2 on, and all seven on](betterbench.svg)
+
+**Which step to read.** All three runs are on this machine, and "all off" is the original v0.3.0 behaviour. BetterBench samples at temperature 0.7 by default, and v0.3.0 only drafts for greedy requests. With one client, the step from "all off" to "all on" is therefore mostly drafts becoming available at all. "Only SPEED_2" removes that effect, so **the step from "only SPEED_2" to "all on" is what the changes add on this machine with drafts already working**. With two or four clients v0.3.0 does not draft in either mode by default, so the first two columns are the same.
+
+Greedy decoding does not have this effect, so there the original code can be compared directly. Same machine, same prompts, 512 tokens per client, combined tokens/s:
+
+| Clients and prompts | v0.3.0 | All seven on | Gain |
+|---|---|---|---|
+| 1, TypeScript | 62.22, 61.68 | 62.68 | +1% |
+| 2, TypeScript and fiction | 60.80, 61.10 | 74.63, 74.41 | +22% |
+| 2, SQL and explanation | 64.48 | 79.14 | +23% |
+| 4, all of these | 77.04 | 83.12 | +8% |
+
+Each number is one run, and the replies were identical on both sides.
+
+- Temperature 0.7, top-p 0.95, no thinking. Eight requests per cell, one pass per run, 192 of 192 requests succeeded in each run.
+- One pass is enough to see the large differences. Treat differences of a few percent as noise.
+- SPEED_2 only applies while one request is active, so it changes nothing with two or four clients.
+
+### Decode
+
+Median tokens/s of one client, from its first to its last token: all off / only SPEED_2 / all on. With several clients this includes pauses while the prompts of others are read.
+
+| Workload | 1 client | 2 clients | 4 clients |
+|---|---|---|---|
+| Code | 35.0 / 69.8 / 74.5 | 27.6 / 28.0 / 45.0 | 17.7 / 17.7 / 19.6 |
+| File edit | 34.9 / 73.9 / 82.9 | 27.6 / 27.4 / 42.3 | 14.1 / 15.7 / 17.4 |
+| JSON | 35.8 / 72.0 / 79.1 | 29.5 / 29.7 / 42.1 | 14.3 / 14.5 / 15.6 |
+| Math | 39.5 / 79.3 / 86.6 | 33.9 / 32.9 / 50.2 | 20.4 / 19.4 / 21.6 |
+| Prose | 40.2 / 54.3 / 57.1 | 33.1 / 34.2 / 38.2 | 21.1 / 20.5 / 22.6 |
+| Reasoning | 37.0 / 52.0 / 57.8 | 28.8 / 28.6 / 42.5 | 18.1 / 18.4 / 20.1 |
+| Summarization | 36.7 / 70.3 / 74.2 | 30.2 / 30.7 / 35.8 | 14.6 / 15.4 / 16.9 |
+| Chat | 33.9 / 55.5 / 58.5 | 26.8 / 25.1 / 32.8 | 15.6 / 15.3 / 17.6 |
+
+Geometric mean of the eight workloads:
+
+| Step | 1 client | 2 clients | 4 clients |
+|---|---|---|---|
+| All off → only SPEED_2 | +78% | -1% | +1% |
+| **Only SPEED_2 → all on** | **+8%** | **+38%** | **+11%** |
+| All off → all on | +93% | +38% | +12% |
+
+### Prompt reading
+
+One client, median of 4, all off / only SPEED_2 / all on:
+
+| Prompt tokens | Time to first token, s | Tokens/s |
+|---|---|---|
+| 0.4K | 2.31 / 2.28 / 1.92 | 174 / 176 / 210 |
+| 1.5K | 2.88 / 2.89 / 2.53 | 529 / 520 / 591 |
+| 5.9K | 5.06 / 5.28 / 4.48 | 1,165 / 1,122 / 1,317 |
+| 23.5K | 16.93 / 16.67 / 16.10 | 1,389 / 1,415 / 1,462 |
+
+SPEED_2 does not touch prompt reading, so the difference between the first two columns shows the noise of this test (up to 4%).
+
+In the decode runs, the median time to the first token stayed about the same with one and two clients. With four clients it varied a lot between runs (chat: 1.94 / 1.37 / 1.86 s; file edit: 1.40 / 2.91 / 2.87 s), so one pass cannot show an effect there.

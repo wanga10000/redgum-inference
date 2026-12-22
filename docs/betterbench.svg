@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 964" width="880" role="img" font-family="system-ui,sans-serif">
+<title>BetterBench: all speed items off, only SPEED_2, all on</title>
+<style>.bg{fill:#fff}.t{fill:#1a1a1a}.s{fill:#666}.g{stroke:#e7e7e7}.a{fill:#878787}.b{fill:#f47230}.c{fill:#257de0}@media(prefers-color-scheme:dark){.bg{fill:#0d1117}.t{fill:#efefef}.s{fill:#9c9c9c}.g{stroke:#303030}.b{fill:#e76624}.c{fill:#338ced}}</style>
+<rect class="bg" width="880" height="964"/>
+<rect class="a" x="46" y="16" width="11" height="11" rx="2"/><text class="s" x="63" y="26" font-size="13">All speed items off</text>
+<rect class="b" x="211" y="16" width="11" height="11" rx="2"/><text class="s" x="228" y="26" font-size="13">Only SPEED_2</text>
+<rect class="c" x="336" y="16" width="11" height="11" rx="2"/><text class="s" x="353" y="26" font-size="13">All seven on</text>
+<text class="t" x="46" y="60" font-size="14" font-weight="500">Decode, 1 client, tokens/s</text>
+<line class="g" x1="46" x2="870" y1="228.0" y2="228.0"/><text class="s" x="40" y="232.0" font-size="11" text-anchor="end">0</text>
+<line class="g" x1="46" x2="870" y1="190.5" y2="190.5"/><text class="s" x="40" y="194.5" font-size="11" text-anchor="end">25</text>
+<line class="g" x1="46" x2="870" y1="153.0" y2="153.0"/><text class="s" x="40" y="157.0" font-size="11" text-anchor="end">50</text>
+<line class="g" x1="46" x2="870" y1="115.5" y2="115.5"/><text class="s" x="40" y="119.5" font-size="11" text-anchor="end">75</text>
+<line class="g" x1="46" x2="870" y1="78.0" y2="78.0"/><text class="s" x="40" y="82.0" font-size="11" text-anchor="end">100</text>
+<text class="s" x="97.5" y="245" font-size="12" text-anchor="middle">Code</text>
+<rect class="a" x="57.5" y="175.6" width="24" height="52.4" rx="2"/><text class="s" x="69.5" y="171.6" font-size="10.5" text-anchor="middle">34.9</text>
+<rect class="b" x="85.5" y="123.3" width="24" height="104.7" rx="2"/><text class="s" x="97.5" y="119.3" font-size="10.5" text-anchor="middle">69.8</text>
+<rect class="c" x="113.5" y="116.2" width="24" height="111.8" rx="2"/><text class="s" x="125.5" y="112.2" font-size="10.5" text-anchor="middle">74.5</text>
+<text class="s" x="200.5" y="245" font-size="12" text-anchor="middle">File edit</text>
+<rect class="a" x="160.5" y="175.7" width="24" height="52.3" rx="2"/><text class="s" x="172.5" y="171.7" font-size="10.5" text-anchor="middle">34.9</text>
+<rect class="b" x="188.5" y="117.2" width="24" height="110.8" rx="2"/><text class="s" x="200.5" y="113.2" font-size="10.5" text-anchor="middle">73.9</text>
+<rect class="c" x="216.5" y="103.7" width="24" height="124.3" rx="2"/><text class="s" x="228.5" y="99.7" font-size="10.5" text-anchor="middle">82.9</text>
+<text class="s" x="303.5" y="245" font-size="12" text-anchor="middle">JSON</text>
+<rect class="a" x="263.5" y="174.3" width="24" height="53.7" rx="2"/><text class="s" x="275.5" y="170.3" font-size="10.5" text-anchor="middle">35.8</text>
+<rect class="b" x="291.5" y="120.1" width="24" height="107.9" rx="2"/><text class="s" x="303.5" y="116.1" font-size="10.5" text-anchor="middle">72.0</text>
+<rect class="c" x="319.5" y="109.4" width="24" height="118.6" rx="2"/><text class="s" x="331.5" y="105.4" font-size="10.5" text-anchor="middle">79.1</text>
+<text class="s" x="406.5" y="245" font-size="12" text-anchor="middle">Math</text>
+<rect class="a" x="366.5" y="168.7" width="24" height="59.3" rx="2"/><text class="s" x="378.5" y="164.7" font-size="10.5" text-anchor="middle">39.5</text>
+<rect class="b" x="394.5" y="109.0" width="24" height="119.0" rx="2"/><text class="s" x="406.5" y="105.0" font-size="10.5" text-anchor="middle">79.3</text>
+<rect class="c" x="422.5" y="98.1" width="24" height="129.9" rx="2"/><text class="s" x="434.5" y="94.1" font-size="10.5" text-anchor="middle">86.6</text>
+<text class="s" x="509.5" y="245" font-size="12" text-anchor="middle">Prose</text>
+<rect class="a" x="469.5" y="167.7" width="24" height="60.3" rx="2"/><text class="s" x="481.5" y="163.7" font-size="10.5" text-anchor="middle">40.2</text>
+<rect class="b" x="497.5" y="146.6" width="24" height="81.4" rx="2"/><text class="s" x="509.5" y="142.6" font-size="10.5" text-anchor="middle">54.3</text>
+<rect class="c" x="525.5" y="142.3" width="24" height="85.7" rx="2"/><text class="s" x="537.5" y="138.3" font-size="10.5" text-anchor="middle">57.1</text>
+<text class="s" x="612.5" y="245" font-size="12" text-anchor="middle">Reasoning</text>
+<rect class="a" x="572.5" y="172.6" width="24" height="55.4" rx="2"/><text class="s" x="584.5" y="168.6" font-size="10.5" text-anchor="middle">36.9</text>
+<rect class="b" x="600.5" y="150.0" width="24" height="78.0" rx="2"/><text class="s" x="612.5" y="146.0" font-size="10.5" text-anchor="middle">52.0</text>
+<rect class="c" x="628.5" y="141.2" width="24" height="86.8" rx="2"/><text class="s" x="640.5" y="137.2" font-size="10.5" text-anchor="middle">57.8</text>
+<text class="s" x="715.5" y="245" font-size="12" text-anchor="middle">Summary</text>
+<rect class="a" x="675.5" y="172.9" width="24" height="55.1" rx="2"/><text class="s" x="687.5" y="168.9" font-size="10.5" text-anchor="middle">36.7</text>
+<rect class="b" x="703.5" y="122.5" width="24" height="105.5" rx="2"/><text class="s" x="715.5" y="118.5" font-size="10.5" text-anchor="middle">70.3</text>
+<rect class="c" x="731.5" y="116.7" width="24" height="111.3" rx="2"/><text class="s" x="743.5" y="112.7" font-size="10.5" text-anchor="middle">74.2</text>
+<text class="s" x="818.5" y="245" font-size="12" text-anchor="middle">Chat</text>
+<rect class="a" x="778.5" y="177.2" width="24" height="50.8" rx="2"/><text class="s" x="790.5" y="173.2" font-size="10.5" text-anchor="middle">33.9</text>
+<rect class="b" x="806.5" y="144.7" width="24" height="83.3" rx="2"/><text class="s" x="818.5" y="140.7" font-size="10.5" text-anchor="middle">55.5</text>
+<rect class="c" x="834.5" y="140.2" width="24" height="87.8" rx="2"/><text class="s" x="846.5" y="136.2" font-size="10.5" text-anchor="middle">58.5</text>
+<text class="t" x="46" y="290" font-size="14" font-weight="500">Decode, 2 clients, tokens/s of each</text>
+<line class="g" x1="46" x2="870" y1="458.0" y2="458.0"/><text class="s" x="40" y="462.0" font-size="11" text-anchor="end">0</text>
+<line class="g" x1="46" x2="870" y1="420.5" y2="420.5"/><text class="s" x="40" y="424.5" font-size="11" text-anchor="end">25</text>
+<line class="g" x1="46" x2="870" y1="383.0" y2="383.0"/><text class="s" x="40" y="387.0" font-size="11" text-anchor="end">50</text>
+<line class="g" x1="46" x2="870" y1="345.5" y2="345.5"/><text class="s" x="40" y="349.5" font-size="11" text-anchor="end">75</text>
+<line class="g" x1="46" x2="870" y1="308.0" y2="308.0"/><text class="s" x="40" y="312.0" font-size="11" text-anchor="end">100</text>
+<text class="s" x="97.5" y="475" font-size="12" text-anchor="middle">Code</text>
+<rect class="a" x="57.5" y="416.5" width="24" height="41.5" rx="2"/><text class="s" x="69.5" y="412.5" font-size="10.5" text-anchor="middle">27.6</text>
+<rect class="b" x="85.5" y="416.1" width="24" height="41.9" rx="2"/><text class="s" x="97.5" y="412.1" font-size="10.5" text-anchor="middle">28.0</text>
+<rect class="c" x="113.5" y="390.6" width="24" height="67.4" rx="2"/><text class="s" x="125.5" y="386.6" font-size="10.5" text-anchor="middle">45.0</text>
+<text class="s" x="200.5" y="475" font-size="12" text-anchor="middle">File edit</text>
+<rect class="a" x="160.5" y="416.6" width="24" height="41.4" rx="2"/><text class="s" x="172.5" y="412.6" font-size="10.5" text-anchor="middle">27.6</text>
+<rect class="b" x="188.5" y="416.9" width="24" height="41.1" rx="2"/><text class="s" x="200.5" y="412.9" font-size="10.5" text-anchor="middle">27.4</text>
+<rect class="c" x="216.5" y="394.6" width="24" height="63.4" rx="2"/><text class="s" x="228.5" y="390.6" font-size="10.5" text-anchor="middle">42.3</text>
+<text class="s" x="303.5" y="475" font-size="12" text-anchor="middle">JSON</text>
+<rect class="a" x="263.5" y="413.7" width="24" height="44.3" rx="2"/><text class="s" x="275.5" y="409.7" font-size="10.5" text-anchor="middle">29.5</text>
+<rect class="b" x="291.5" y="413.5" width="24" height="44.5" rx="2"/><text class="s" x="303.5" y="409.5" font-size="10.5" text-anchor="middle">29.7</text>
+<rect class="c" x="319.5" y="394.9" width="24" height="63.1" rx="2"/><text class="s" x="331.5" y="390.9" font-size="10.5" text-anchor="middle">42.1</text>
+<text class="s" x="406.5" y="475" font-size="12" text-anchor="middle">Math</text>
+<rect class="a" x="366.5" y="407.1" width="24" height="50.9" rx="2"/><text class="s" x="378.5" y="403.1" font-size="10.5" text-anchor="middle">33.9</text>
+<rect class="b" x="394.5" y="408.7" width="24" height="49.3" rx="2"/><text class="s" x="406.5" y="404.7" font-size="10.5" text-anchor="middle">32.9</text>
+<rect class="c" x="422.5" y="382.6" width="24" height="75.4" rx="2"/><text class="s" x="434.5" y="378.6" font-size="10.5" text-anchor="middle">50.2</text>
+<text class="s" x="509.5" y="475" font-size="12" text-anchor="middle">Prose</text>
+<rect class="a" x="469.5" y="408.4" width="24" height="49.6" rx="2"/><text class="s" x="481.5" y="404.4" font-size="10.5" text-anchor="middle">33.1</text>
+<rect class="b" x="497.5" y="406.7" width="24" height="51.3" rx="2"/><text class="s" x="509.5" y="402.7" font-size="10.5" text-anchor="middle">34.2</text>
+<rect class="c" x="525.5" y="400.7" width="24" height="57.3" rx="2"/><text class="s" x="537.5" y="396.7" font-size="10.5" text-anchor="middle">38.2</text>
+<text class="s" x="612.5" y="475" font-size="12" text-anchor="middle">Reasoning</text>
+<rect class="a" x="572.5" y="414.7" width="24" height="43.3" rx="2"/><text class="s" x="584.5" y="410.7" font-size="10.5" text-anchor="middle">28.8</text>
+<rect class="b" x="600.5" y="415.2" width="24" height="42.8" rx="2"/><text class="s" x="612.5" y="411.2" font-size="10.5" text-anchor="middle">28.6</text>
+<rect class="c" x="628.5" y="394.3" width="24" height="63.7" rx="2"/><text class="s" x="640.5" y="390.3" font-size="10.5" text-anchor="middle">42.4</text>
+<text class="s" x="715.5" y="475" font-size="12" text-anchor="middle">Summary</text>
+<rect class="a" x="675.5" y="412.7" width="24" height="45.3" rx="2"/><text class="s" x="687.5" y="408.7" font-size="10.5" text-anchor="middle">30.2</text>
+<rect class="b" x="703.5" y="411.9" width="24" height="46.1" rx="2"/><text class="s" x="715.5" y="407.9" font-size="10.5" text-anchor="middle">30.7</text>
+<rect class="c" x="731.5" y="404.3" width="24" height="53.7" rx="2"/><text class="s" x="743.5" y="400.3" font-size="10.5" text-anchor="middle">35.8</text>
+<text class="s" x="818.5" y="475" font-size="12" text-anchor="middle">Chat</text>
+<rect class="a" x="778.5" y="417.8" width="24" height="40.2" rx="2"/><text class="s" x="790.5" y="413.8" font-size="10.5" text-anchor="middle">26.8</text>
+<rect class="b" x="806.5" y="420.4" width="24" height="37.6" rx="2"/><text class="s" x="818.5" y="416.4" font-size="10.5" text-anchor="middle">25.1</text>
+<rect class="c" x="834.5" y="408.8" width="24" height="49.2" rx="2"/><text class="s" x="846.5" y="404.8" font-size="10.5" text-anchor="middle">32.8</text>
+<text class="t" x="46" y="520" font-size="14" font-weight="500">Decode, 4 clients, tokens/s of each</text>
+<line class="g" x1="46" x2="870" y1="688.0" y2="688.0"/><text class="s" x="40" y="692.0" font-size="11" text-anchor="end">0</text>
+<line class="g" x1="46" x2="870" y1="650.5" y2="650.5"/><text class="s" x="40" y="654.5" font-size="11" text-anchor="end">25</text>
+<line class="g" x1="46" x2="870" y1="613.0" y2="613.0"/><text class="s" x="40" y="617.0" font-size="11" text-anchor="end">50</text>
+<line class="g" x1="46" x2="870" y1="575.5" y2="575.5"/><text class="s" x="40" y="579.5" font-size="11" text-anchor="end">75</text>
+<line class="g" x1="46" x2="870" y1="538.0" y2="538.0"/><text class="s" x="40" y="542.0" font-size="11" text-anchor="end">100</text>
+<text class="s" x="97.5" y="705" font-size="12" text-anchor="middle">Code</text>
+<rect class="a" x="57.5" y="661.5" width="24" height="26.5" rx="2"/><text class="s" x="69.5" y="657.5" font-size="10.5" text-anchor="middle">17.7</text>
+<rect class="b" x="85.5" y="661.5" width="24" height="26.5" rx="2"/><text class="s" x="97.5" y="657.5" font-size="10.5" text-anchor="middle">17.7</text>
+<rect class="c" x="113.5" y="658.7" width="24" height="29.3" rx="2"/><text class="s" x="125.5" y="654.7" font-size="10.5" text-anchor="middle">19.5</text>
+<text class="s" x="200.5" y="705" font-size="12" text-anchor="middle">File edit</text>
+<rect class="a" x="160.5" y="666.9" width="24" height="21.1" rx="2"/><text class="s" x="172.5" y="662.9" font-size="10.5" text-anchor="middle">14.1</text>
+<rect class="b" x="188.5" y="664.5" width="24" height="23.5" rx="2"/><text class="s" x="200.5" y="660.5" font-size="10.5" text-anchor="middle">15.7</text>
+<rect class="c" x="216.5" y="662.0" width="24" height="26.0" rx="2"/><text class="s" x="228.5" y="658.0" font-size="10.5" text-anchor="middle">17.4</text>
+<text class="s" x="303.5" y="705" font-size="12" text-anchor="middle">JSON</text>
+<rect class="a" x="263.5" y="666.5" width="24" height="21.5" rx="2"/><text class="s" x="275.5" y="662.5" font-size="10.5" text-anchor="middle">14.3</text>
+<rect class="b" x="291.5" y="666.3" width="24" height="21.7" rx="2"/><text class="s" x="303.5" y="662.3" font-size="10.5" text-anchor="middle">14.5</text>
+<rect class="c" x="319.5" y="664.6" width="24" height="23.4" rx="2"/><text class="s" x="331.5" y="660.6" font-size="10.5" text-anchor="middle">15.6</text>
+<text class="s" x="406.5" y="705" font-size="12" text-anchor="middle">Math</text>
+<rect class="a" x="366.5" y="657.4" width="24" height="30.6" rx="2"/><text class="s" x="378.5" y="653.4" font-size="10.5" text-anchor="middle">20.4</text>
+<rect class="b" x="394.5" y="658.9" width="24" height="29.1" rx="2"/><text class="s" x="406.5" y="654.9" font-size="10.5" text-anchor="middle">19.4</text>
+<rect class="c" x="422.5" y="655.5" width="24" height="32.5" rx="2"/><text class="s" x="434.5" y="651.5" font-size="10.5" text-anchor="middle">21.6</text>
+<text class="s" x="509.5" y="705" font-size="12" text-anchor="middle">Prose</text>
+<rect class="a" x="469.5" y="656.4" width="24" height="31.6" rx="2"/><text class="s" x="481.5" y="652.4" font-size="10.5" text-anchor="middle">21.1</text>
+<rect class="b" x="497.5" y="657.2" width="24" height="30.8" rx="2"/><text class="s" x="509.5" y="653.2" font-size="10.5" text-anchor="middle">20.5</text>
+<rect class="c" x="525.5" y="654.0" width="24" height="34.0" rx="2"/><text class="s" x="537.5" y="650.0" font-size="10.5" text-anchor="middle">22.6</text>
+<text class="s" x="612.5" y="705" font-size="12" text-anchor="middle">Reasoning</text>
+<rect class="a" x="572.5" y="660.8" width="24" height="27.2" rx="2"/><text class="s" x="584.5" y="656.8" font-size="10.5" text-anchor="middle">18.1</text>
+<rect class="b" x="600.5" y="660.3" width="24" height="27.7" rx="2"/><text class="s" x="612.5" y="656.3" font-size="10.5" text-anchor="middle">18.5</text>
+<rect class="c" x="628.5" y="657.8" width="24" height="30.2" rx="2"/><text class="s" x="640.5" y="653.8" font-size="10.5" text-anchor="middle">20.1</text>
+<text class="s" x="715.5" y="705" font-size="12" text-anchor="middle">Summary</text>
+<rect class="a" x="675.5" y="666.2" width="24" height="21.8" rx="2"/><text class="s" x="687.5" y="662.2" font-size="10.5" text-anchor="middle">14.6</text>
+<rect class="b" x="703.5" y="664.9" width="24" height="23.1" rx="2"/><text class="s" x="715.5" y="660.9" font-size="10.5" text-anchor="middle">15.4</text>
+<rect class="c" x="731.5" y="662.7" width="24" height="25.3" rx="2"/><text class="s" x="743.5" y="658.7" font-size="10.5" text-anchor="middle">16.9</text>
+<text class="s" x="818.5" y="705" font-size="12" text-anchor="middle">Chat</text>
+<rect class="a" x="778.5" y="664.6" width="24" height="23.4" rx="2"/><text class="s" x="790.5" y="660.6" font-size="10.5" text-anchor="middle">15.6</text>
+<rect class="b" x="806.5" y="665.1" width="24" height="22.9" rx="2"/><text class="s" x="818.5" y="661.1" font-size="10.5" text-anchor="middle">15.3</text>
+<rect class="c" x="834.5" y="661.6" width="24" height="26.4" rx="2"/><text class="s" x="846.5" y="657.6" font-size="10.5" text-anchor="middle">17.6</text>
+<text class="t" x="46" y="750" font-size="14" font-weight="500">Prompt reading, 1 client, tokens/s</text>
+<line class="g" x1="46" x2="870" y1="918.0" y2="918.0"/><text class="s" x="40" y="922.0" font-size="11" text-anchor="end">0</text>
+<line class="g" x1="46" x2="870" y1="880.5" y2="880.5"/><text class="s" x="40" y="884.5" font-size="11" text-anchor="end">400</text>
+<line class="g" x1="46" x2="870" y1="843.0" y2="843.0"/><text class="s" x="40" y="847.0" font-size="11" text-anchor="end">800</text>
+<line class="g" x1="46" x2="870" y1="805.5" y2="805.5"/><text class="s" x="40" y="809.5" font-size="11" text-anchor="end">1,200</text>
+<line class="g" x1="46" x2="870" y1="768.0" y2="768.0"/><text class="s" x="40" y="772.0" font-size="11" text-anchor="end">1,600</text>
+<text class="s" x="149.0" y="935" font-size="12" text-anchor="middle">0.4K tokens</text>
+<rect class="a" x="109.0" y="901.7" width="24" height="16.3" rx="2"/><text class="s" x="121.0" y="897.7" font-size="10.5" text-anchor="middle">174</text>
+<rect class="b" x="137.0" y="901.5" width="24" height="16.5" rx="2"/><text class="s" x="149.0" y="897.5" font-size="10.5" text-anchor="middle">176</text>
+<rect class="c" x="165.0" y="898.3" width="24" height="19.7" rx="2"/><text class="s" x="177.0" y="894.3" font-size="10.5" text-anchor="middle">210</text>
+<text class="s" x="355.0" y="935" font-size="12" text-anchor="middle">1.5K tokens</text>
+<rect class="a" x="315.0" y="868.4" width="24" height="49.6" rx="2"/><text class="s" x="327.0" y="864.4" font-size="10.5" text-anchor="middle">529</text>
+<rect class="b" x="343.0" y="869.3" width="24" height="48.7" rx="2"/><text class="s" x="355.0" y="865.3" font-size="10.5" text-anchor="middle">520</text>
+<rect class="c" x="371.0" y="862.6" width="24" height="55.4" rx="2"/><text class="s" x="383.0" y="858.6" font-size="10.5" text-anchor="middle">591</text>
+<text class="s" x="561.0" y="935" font-size="12" text-anchor="middle">5.9K tokens</text>
+<rect class="a" x="521.0" y="808.8" width="24" height="109.2" rx="2"/><text class="s" x="533.0" y="804.8" font-size="10.5" text-anchor="middle">1,165</text>
+<rect class="b" x="549.0" y="812.8" width="24" height="105.2" rx="2"/><text class="s" x="561.0" y="808.8" font-size="10.5" text-anchor="middle">1,122</text>
+<rect class="c" x="577.0" y="794.5" width="24" height="123.5" rx="2"/><text class="s" x="589.0" y="790.5" font-size="10.5" text-anchor="middle">1,317</text>
+<text class="s" x="767.0" y="935" font-size="12" text-anchor="middle">23.5K tokens</text>
+<rect class="a" x="727.0" y="787.8" width="24" height="130.2" rx="2"/><text class="s" x="739.0" y="783.8" font-size="10.5" text-anchor="middle">1,389</text>
+<rect class="b" x="755.0" y="785.3" width="24" height="132.7" rx="2"/><text class="s" x="767.0" y="781.3" font-size="10.5" text-anchor="middle">1,415</text>
+<rect class="c" x="783.0" y="781.0" width="24" height="137.0" rx="2"/><text class="s" x="795.0" y="777.0" font-size="10.5" text-anchor="middle">1,462</text>
+</svg>
