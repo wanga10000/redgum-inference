@@ -5,6 +5,16 @@ python=build/venv/bin/python
 [[ -x "$python" ]] || { echo "Run scripts/install.sh first" >&2; exit 1; }
 export TOKENIZERS_PARALLELISM=false OPENBLAS_NUM_THREADS=1
 unset PYTHONPATH
+# Optional switches (docs/wanga.md). The environment wins over the file.
+config="${WANGA_CONFIG:-wanga.conf}"
+if [[ -f "$config" ]]; then
+    while IFS='=' read -r key value; do
+        [[ "$key" =~ ^(WANGA_FUNC_[0-9]+|REDGUM_[A-Z_]+)$ ]] || continue
+        [[ -n "${!key+set}" ]] || export "$key=$value"
+    done < "$config"
+elif [[ -n "${WANGA_CONFIG:-}" ]]; then
+    echo "Missing WANGA_CONFIG file: $config" >&2; exit 1
+fi
 case "${1:-}" in
     hardware) exec "$python" tools/preflight.py --hardware-only ;;
     check|worker|adapter) ;;
