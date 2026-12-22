@@ -18,6 +18,7 @@
 #include "../tests/graph_probe.hpp"
 #include <random>
 #include <iostream>
+#include "wanga.hpp"
 using namespace flash;
 using Clock=std::chrono::steady_clock;
 int sample_logits(const float* left,const float* right,int best,float temp,float top_p,std::mt19937_64& rng){
@@ -52,6 +53,7 @@ int main(int argc,char** argv)try{
     FILE* out=fdopen(std::stoi(argv[2]),"w");
     require(out,"pipe");
     int workers=std::stoi(argv[3]),gpu=std::stoi(argv[4]);
+    wanga::report();
     require(workers>=4 && workers<=48 && workers%4==0,"worker count");
     Model model(argv[1]);
     Runner run(model);

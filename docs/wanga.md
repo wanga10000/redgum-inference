@@ -1,0 +1,23 @@
+# Optional changes
+
+Reference code for discussion, based on v0.3.0. Every item is one commit with its own switch. Names, structure and defaults are only suggestions.
+
+- Test machine: Threadripper PRO 3995WX (64 cores, NPS1), 256 GB DDR4-3200 in eight channels, two R9700 32 GB at a 210 W limit, native 1214 weights. This host also needs its own CPU map, which is not part of this branch.
+- Run counts are given because most are small. The timings for SPEED_2 and SPEED_3 were taken before the switches were added, with the same code enabled by other environment variables.
+
+## Usage
+
+Everything is off by default. Edit `wanga.conf` in the repository root:
+
+```ini
+WANGA_SPEED_1=1
+WANGA_FUNC_2=0
+```
+
+Or set a switch for one launch. The environment wins over the file:
+
+```bash
+WANGA_SPEED_1=1 scripts/serve.sh worker
+```
+
+`WANGA_CONFIG=/path/to/file` selects another file. Restart the worker and the adapter after a change. The worker prints the active items at startup as `wanga speed=... func=...`.
