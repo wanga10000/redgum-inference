@@ -93,7 +93,7 @@ public:
     }
     int version=1;
     bool direct_rows=false;
-    bool pipeline=false;
+    bool dual=false,pipeline=false;
     int assist_min=4,assist_max=2,second_min=6;
     void packed_attention(int r,int l,std::span<const Segment> pack,int slot){
         auto& d=*run.c[r];auto& a=side[r];
@@ -293,7 +293,7 @@ public:
         const bool overlap=version==13 && greedy_only && run.reader && n>=2 && n<=4;
         gram_blocks+=overlap;
         if(n>=split_min && pack.empty())stagger(n,source);
-        else if(pipeline && n==4 && pack.size()==4)stagger(n,source,pack);
+        else if(pipeline && ((n==4 && pack.size()==4) || (dual && n>=4 && pack.size()==2)))stagger(n,source,pack);
         else for(int l=0;l<layers;l++){
             using Time=std::chrono::steady_clock;
             auto& predicted=forecast[n][l];
@@ -368,7 +368,7 @@ public:
                 // During greedy verification wake the workers when local
                 // attention finishes. The existing route completion check
                 // protects the host buffer on every path.
-                if(balance && greedy_only){
+                if(balance && (greedy_only || dual)){
                     HIP_OK(hipEventSynchronize(d.announced[0]));
                 }else if(balance && predicted>65){
                     auto when=begin_layer+std::chrono::microseconds(int(predicted)-65);
@@ -402,7 +402,7 @@ public:
                 else extra.select(plans,n,greedy_only?4:5,2,1,heat,greedy_only?6:0);
             }
             int first=hidden;
-            if(partial && greedy_only && balance && version==13 && !extra.jobs && assist_store &&
+            if(partial && (greedy_only || dual) && balance && version==13 && !extra.jobs && assist_store &&
                run.cpu[0]->supports_partial() && run.cpu[1]->supports_partial()){
                 int jobs=0;
                 for(int t=0;t<n;t++)jobs+=plans[t].count;

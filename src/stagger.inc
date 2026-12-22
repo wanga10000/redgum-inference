@@ -7,6 +7,11 @@ template<class Source> void stagger(int n,Source& source,std::span<const Segment
             "staggered verifier configuration");
     struct Slice{int first,size;};
     Slice part[2]={{0,n/2},{n/2,n-n/2}};
+    // Two clients may have different numbers of causal draft rows.
+    // Keep each history and its rollback slot together.
+    const bool defer=dual && pack.size()==2;
+    if(defer){part[0]={0,pack[1].offset};part[1]={pack[1].offset,n-pack[1].offset};}
+    Assist previous(buffers);
     Plan plans[Max];
     auto drain=[&](int r,Slice prev){
         auto& host=*run.cpu[r];auto& a=side[r];
@@ -50,6 +55,7 @@ template<class Source> void stagger(int n,Source& source,std::span<const Segment
             if(split)fetch_grams(r,base,width);
             verify::first(state,width,d.layer[l],d.stream,split);
             if(pack.empty())verify::cache_sequence(state,a.index+base,a.undo,start+base,width,d.layer[l],d.stream,base);
+            else if(defer)packed_attention(r,l,pack.subspan(pass%2,1),pass%2);
             else packed_attention(r,l,pack.subspan(base,width),base);
             verify::parallel_outputs(state,width,d.layer[l],d.stream);
             d.announce(0);
@@ -62,6 +68,9 @@ template<class Source> void stagger(int n,Source& source,std::span<const Segment
             verify::shared(a.state+base,width,d.layer[l],device_lut(d.hot.get()),d.stream);
             if(pass){
                 run.watch.ranks[r].set("stagger_drain");
+                // The other attention pass hides the upload. Enqueue
+                // consumption and the used event before reusing the lane.
+                if(defer)previous.compute(r,d,a.state+prev.first);
                 drain(r,prev);
             }else{
                 // The first group can pre-wake its CPU team once the
@@ -114,13 +123,14 @@ template<class Source> void stagger(int n,Source& source,std::span<const Segment
                 g.weights[g.count++]=extra.resolve(r,d,plans[t].ids[i]);
             }
             verify::repeated(g,device_lut(d.hot.get()),3,d.stream);
-            extra.compute(r,d,a.state+base);
+            if(!defer || pass==2*layers-1)extra.compute(r,d,a.state+base);
             if(pass)gather(r,prev);
             if(pass==2*layers-1){
                 drain(r,part[1]);
                 gather(r,part[1]);
             }
         },false);
+        if(defer)previous=extra;
         if(trace_cost)cost.tick(cost.experts);
     }
 }

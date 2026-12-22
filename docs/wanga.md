@@ -69,3 +69,17 @@ WANGA_SPEED_1=1 scripts/serve.sh worker
 
 - A synthetic test of 12 cases with 300,000 draws each found no deviation (largest z 2.54).
 - The random numbers are consumed differently, so a fixed seed gives different text than plain sampling.
+
+## WANGA_SPEED_3
+
+**Drafts for two active requests.** Two clients normally verify one token each per step. This gives each client up to two draft rows, admitted by the gap between the two best draft scores (1.5 and 2.5 greedy, 2.2 and 3.8 sampled). From four rows on, the step is split into two staggered passes, so the CPU computes experts for one client while the GPUs run attention for the other.
+
+| Two clients, 512 tokens each, joint tokens/s | Off | On |
+|---|---|---|
+| Greedy, TypeScript and fiction | 60.80, 61.10 | 67.85, 67.54, 67.36 |
+| Greedy, SQL and explanation | 64.48 | 72.45, 72.38 |
+| Sampled, TypeScript and fiction | 57.38, 57.17 | 64.17, 63.96 |
+
+- Greedy replies matched the bundled v0.2.0 references. Sampled replies matched with the same seeds and arrival order.
+- Sampled requests need `WANGA_SPEED_2` as well. One client changed by −0.4% and four by +0.6%.
+- Long contexts, the 512K pool and long runs were not tested.

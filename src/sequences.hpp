@@ -108,7 +108,7 @@ public:
     }
     // Build a ragged batch. Give every stream an anchor before assigning
     // the remaining verifier budget. Each draft sees only its own history.
-    template<class Sample> void step(Dynamic& source,std::span<const int> slots,int budget,Sample sample){
+    template<class Sample> void step(Dynamic& source,std::span<const int> slots,int budget,Sample sample,bool dual=false){
         bool full_scores=false;
         int ids[6]{},used=0;
         ServiceBlock::Segment pack[4];
@@ -130,7 +130,21 @@ public:
             int n=1;
             ids[used]=j.last;
             if(j.temp)full_scores=true;
-            else if(extra){
+            if(dual){
+                // Give each independent context at most two extra rows.
+                // The walk stops after a weak gap. Never read a skipped margin.
+                int cap=std::min(2,DraftPolicy::budget(run.tokens.size(),j.limit-j.emitted,verifier.short_tail));
+                require(slots.size()==2 && budget==6 && used+cap<6,"dual draft budget");
+                if(cap){
+                    verifier.draft(q,run,source,j.last,ids+used,cap);
+                    const auto* g=verifier.head->margins;
+                    if(g[0]>=(j.temp?2.2f:1.5f)){
+                        ++n;
+                        if(cap==2 && g[0]>=verifier.threshold && g[1]>=(j.temp?3.8f:2.5f))++n;
+                    }
+                }
+                if(j.temp)q.target_draw=true;
+            }else if(!j.temp && extra){
                 int cap=std::min(extra,DraftPolicy::budget(run.tokens.size(),j.limit-j.emitted,verifier.short_tail));
                 if(cap)n+=verifier.draft(q,run,source,j.last,ids+used,cap);
             }
@@ -139,12 +153,15 @@ public:
             used+=n;
         }
         verifier.verify_pack(run,source,std::span(pack,slots.size()),std::span(ids,used),
-                             std::span(requests,slots.size()),full_scores);
+                             std::span(requests,slots.size()),full_scores,dual,[&](int i,int row,int best){
+                                 auto& j=jobs[slots[i]];
+                                 return j.temp?sample(verifier.row_logits(0,row),verifier.row_logits(1,row),
+                                                      best,j.temp,j.top_p,j.rng):best;
+                             });
         for(size_t i=0;i<slots.size();i++){
             auto& j=jobs[slots[i]];
-            // A sampled row commits exactly one known input token. Draw
-            // once from its own full target logits before the block is reused.
-            if(j.temp){
+            // Ordinary packed sampling has no speculative rows.
+            if(j.temp && !dual){
                 auto& q=j.proposals;
                 int row=pack[i].offset;
                 require(q.tail==1 && !q.head && pack[i].n==1,"sampled draft");

@@ -83,6 +83,7 @@ public:
         int ready[6]{},head=0,tail=0;
         int calls=0,offered=0,accepted=0,skipped=0;
         double elapsed=0,drafting=0;
+        bool target_draw=false;
         int seeded=0,early=0,late=0,swapped=0;
         bool queued()const{return head<tail;}
         int pop(){require(queued(),"empty ready list");return ready[head++];}
@@ -130,11 +131,26 @@ public:
     using Segment=BlockTrial<6>::Segment;
     Segment capture(int offset,int n){return block.capture(offset,n);}
     const float* row_logits(int rank,int row){return block.logits(rank,row);}
-    void verify_pack(Runner& run,Dynamic& source,std::span<Segment> pack,
-                     std::span<const int> ids,std::span<Request*> pending,bool full_scores){
+    template<class Draw> void verify_pack(Runner& run,Dynamic& source,std::span<Segment> pack,
+                     std::span<const int> ids,std::span<Request*> pending,bool full_scores,bool dual,Draw draw){
         Placement view{source,0};
         block.trace_cost=profile;
+        bool direct=block.direct_rows;
+        block.dual=dual;
+        if(dual)block.direct_rows=true;
         block.propose(ids,view,!full_scores,pack);
+        block.dual=false;
+        block.direct_rows=direct;
+        // Sample once per committed row, independently on the two producer
+        // threads. Stop before consuming any RNG for the rejected suffix.
+        if(dual && full_scores)run.both([&](int i){
+            const auto& p=pack[i];
+            for(int k=0;k<p.n;k++){
+                int t=p.offset+k;
+                block.top[t]=draw(i,t,block.top[t]);
+                if(block.top[t]==1 || k+1==p.n || block.top[t]!=ids[t+1])break;
+            }
+        },false);
         unsigned committed=block.accept(pack);
         view.publish(run,ids.size(),committed);
         for(size_t i=0;i<pack.size();i++){
@@ -168,11 +184,18 @@ public:
         return best;
     }
     // Speculative sampling. Position k-1 predicts ids[k].
-    auto sampled_decision(const int* ids,int count,float temp,float top_p,std::mt19937_64& rng){
+    auto sampled_decision(const int* ids,int count,float temp,float top_p,std::mt19937_64& rng,bool target_draw){
         int k=1,next=-1;
         for(;k<=count;k++){
             flash::spec::Target P(block.logits(0,k-1),block.logits(1,k-1),block.top[k-1],temp,top_p);
             int t=ids[k];
+            // Once the other client finishes, keep the packed sampler's
+            // one-draw convention for the remainder of this request.
+            if(target_draw){
+                int pick=P.draw(rng);
+                if(pick==t && pick!=1)continue;
+                next=pick;break;
+            }
             if(t==1){next=P.draw(rng);break;}
             if(std::generate_canonical<double,53>(rng)<P.prob(t))continue;
             next=P.draw_without(t,rng);break;
@@ -224,7 +247,7 @@ public:
                 chat_cache->preview(view.start,extra);
             }
         }
-        auto d=sampled?sampled_decision(ids,count,temp,top_p,*rng):block.greedy();
+        auto d=sampled?sampled_decision(ids,count,temp,top_p,*rng,q.target_draw):block.greedy();
         view.publish(run,1+d.accepted);
         q.head=0;q.tail=d.accepted+1;
         std::copy_n(ids+1,d.accepted,q.ready);

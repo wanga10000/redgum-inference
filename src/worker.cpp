@@ -519,6 +519,8 @@ int main(int argc,char** argv)try{
     }
     fprintf(out,"ready\n");fflush(out);
     bool generating=false,greedy_mode=false;
+    const bool dual_enabled=wanga::speed(3);
+    if(dual_enabled)printf("C2 adaptive verification enabled (6 rows, 5/8 assist)\n");
     const bool sampled_spec=wanga::speed(2);
     auto drain=[&]{
         if(!generating)return;
@@ -635,14 +637,25 @@ int main(int argc,char** argv)try{
                 // A longer popularity window reduces placement churn.
                 stagger=1;first=6;second=9;packed.decay=.995f;
             }
+            bool dual=dual_enabled && count==2 && budget==2;
             if(in>>stagger){
+                dual=false; // Explicit placement takes precedence.
                 require(bool(in>>first>>second>>limit>>packed.decay>>packed.min_gain) &&
                         (stagger==0 || stagger==1) && packed.decay>=.9f && packed.decay<1.f &&
                         packed.min_gain>=0 && packed.min_gain<=100,"group placement policy");
             }
+            if(dual){
+                for(int i=0;i<count;i++){
+                    require(ids[i]>=0 && ids[i]<4,"dual slot");
+                    if(!sampled_spec && streams->jobs[ids[i]].temp)dual=false;
+                }
+            }
+            if(dual){
+                budget=6;stagger=1;first=5;second=8;packed.decay=.995f;
+            }
             verifier->tune_batch(stagger,first,second,limit);
             source.heat.configure(packed);
-            streams->step(source,std::span(ids,count),budget,sample_logits);
+            streams->step(source,std::span(ids,count),budget,sample_logits,dual);
             source.heat.configure(normal);
             for(int i=0;i<count;i++){
                 int id=ids[i];
