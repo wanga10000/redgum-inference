@@ -187,7 +187,7 @@ public:
     auto sampled_decision(const int* ids,int count,float temp,float top_p,std::mt19937_64& rng,bool target_draw){
         int k=1,next=-1;
         for(;k<=count;k++){
-            flash::spec::Target P(block.logits(0,k-1),block.logits(1,k-1),block.top[k-1],temp,top_p);
+            flash::spec::Target P(block.logits(0,k-1),block.logits(1,k-1),block.top[k-1],temp,top_p,wanga::speed(6));
             int t=ids[k];
             // Once the other client finishes, keep the packed sampler's
             // one-draw convention for the remainder of this request.
@@ -201,7 +201,7 @@ public:
             next=P.draw_without(t,rng);break;
         }
         if(next<0){
-            flash::spec::Target P(block.logits(0,count),block.logits(1,count),block.top[count],temp,top_p);
+            flash::spec::Target P(block.logits(0,count),block.logits(1,count),block.top[count],temp,top_p,wanga::speed(6));
             next=P.draw(rng);
         }
         block.keep(k);

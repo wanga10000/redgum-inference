@@ -23,6 +23,7 @@ using namespace flash;
 using Clock=std::chrono::steady_clock;
 int sample_logits(const float* left,const float* right,int best,float temp,float top_p,std::mt19937_64& rng){
     if(temp==0)return best;
+    if(wanga::speed(6))return flash::spec::Target(left,right,best,temp,top_p,true).draw(rng);
     constexpr int n=129280;
     auto value=[&](int i){return i<64640?left[i]:right[i-64640];};
     double high=value(best);

@@ -161,3 +161,14 @@ The 512K pool (`REDGUM_DOUBLE_HISTORY=1`) was run once: two chats with 224K rese
 
 - Replies matched in all four sets.
 - An offline replay of recorded drafts (45 pairs of prompts) compared other ways to split the rows: other cut-offs, expected value, recalibration and online correction. They stayed within −1.7% to +0.7% of this rule on average. Reusing leftover drafts was 1.4% to 3.3% slower.
+
+## WANGA_SPEED_6
+
+**Bound the nucleus with AVX2 before exact sampling.** Sampling computed a double `exp` for all 129,280 tokens. A vectorized bound now finds the few candidates that can be in the top-p nucleus, and only those get the original arithmetic. If the bounds cannot decide, the original full scan runs.
+
+| Sampled, joint tokens/s | Off | On |
+|---|---|---|
+| One client | 59.7 | 64.5 |
+| Two clients | 67.2 | 70.3 |
+
+- Replies matched with the same seeds. It has no effect at temperature 0 or top-p 1.
