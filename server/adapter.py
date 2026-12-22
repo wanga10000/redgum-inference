@@ -40,7 +40,47 @@ def parse_block(text,names):
         rest=rest[m.end():].strip()
     return calls
 
+EFFORTS=('minimal','low','medium','high','xhigh','max')
+def thinking_options(body):
+    """Thinking is opt-in per request; the default stays off."""
+    if not enabled('FUNC',2):return dict(enable_thinking=False)
+    kw=body.get('chat_template_kwargs') or {}
+    if not isinstance(kw,dict):raise ValueError('Invalid template options')
+    effort=body.get('reasoning_effort',kw.get('reasoning_effort'))
+    on=kw.get('enable_thinking',kw.get('thinking'))
+    if on is None:on=effort is not None and effort!='none'
+    if not on:return dict(enable_thinking=False)
+    if effort in (None,'none'):effort='high'
+    if not ((isinstance(effort,str) and effort in EFFORTS) or (type(effort) is int and 1<=effort<=100)):
+        raise ValueError('Invalid reasoning effort')
+    return dict(enable_thinking=True,reasoning_effort=effort)
+
+class ThinkSplit:
+    """Routes text before </think> to out(); returns the visible remainder."""
+    END='</think>'
+    def __init__(self,out):
+        self.out=out;self.buf='';self.done=False
+    def feed(self,s):
+        if self.done:return s
+        self.buf+=s
+        pos=self.buf.find(self.END)
+        if pos>=0:
+            self.out(self.buf[:pos])
+            rest=self.buf[pos+len(self.END):]
+            self.buf='';self.done=True
+            return rest
+        keep=0
+        for k in range(min(len(self.END)-1,len(self.buf)),0,-1):
+            if self.END.startswith(self.buf[-k:]):keep=k;break
+        self.out(self.buf[:len(self.buf)-keep])
+        self.buf=self.buf[len(self.buf)-keep:]
+        return ''
+    def finish(self):
+        if not self.done and self.buf:self.out(self.buf)
+        self.buf=''
+
 from fast_render import Renderer
+from wanga import enabled
 RENDER=Renderer(FMT,FOLDER)
 
 def prepare(body):
@@ -82,7 +122,8 @@ def prepare(body):
             fn=tc['function']
             if isinstance(fn['arguments'],str):fn['arguments']=json.loads(fn['arguments'] or '{}')
             if not isinstance(fn['arguments'],dict):raise ValueError('Invalid call arguments')
-    prompt=RENDER.template.render(messages=messages,tools=tools,enable_thinking=False,add_generation_prompt=True)
+    prompt=RENDER.template.render(messages=messages,tools=tools,add_generation_prompt=True,**thinking_options(body))
+    body['_thinking']=prompt.endswith('<think>')
     if images:
         order=[]
         def marker(m):
@@ -245,6 +286,12 @@ class Chat(BaseHTTPRequestHandler):
             else:out.append(s)
         if stream and not wire:
             delta(dict(role='assistant',content=''))
+        reasoning=[]
+        def think_out(s):
+            if not s or wire:return
+            if stream:delta(dict(reasoning_content=s))
+            else:reasoning.append(s)
+        think=ThinkSplit(think_out) if body.get('_thinking') else None
         pending=''
         reason=usage=None
         times={}
@@ -267,7 +314,9 @@ class Chat(BaseHTTPRequestHandler):
                 if item['finish_reason']:reason=item['finish_reason']
                 if self.measure and raw is None and item.get('text'):
                     raw=time.monotonic()-self.start_time
-                pending+=item.get('text') or ''
+                text=item.get('text') or ''
+                if think is not None:text=think.feed(text)
+                pending+=text
                 if not names:
                     emit(pending);pending=''
                 elif START not in pending:
@@ -278,6 +327,7 @@ class Chat(BaseHTTPRequestHandler):
                     pos=pending.index(START)
                     emit(pending[:pos]);pending=pending[pos:]
         if not usage or not reason:raise ValueError('Incomplete stream')
+        if think is not None:think.finish()
         calls=parse_block(pending,names) if names and reason=='stop' else []
         if calls:reason='tool_calls'
         else:emit(pending)
@@ -294,6 +344,7 @@ class Chat(BaseHTTPRequestHandler):
         else:
             message=dict(role='assistant',content=''.join(out) or (None if calls else ''))
             if calls:message['tool_calls']=calls
+            if reasoning:message['reasoning_content']=''.join(reasoning)
             self.reply(200,dict(info,usage=usage,choices=[dict(index=0,message=message,finish_reason=reason)]))
 
             if calls or message['content'].strip():mark("nonstream")

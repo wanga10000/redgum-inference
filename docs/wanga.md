@@ -27,3 +27,9 @@ WANGA_SPEED_1=1 scripts/serve.sh worker
 **Configurable memory margin for expert registration.** Registration stops when `MemAvailable` drops below 16 GiB. The worker then fails later with "staging requires registered pools". `REDGUM_REG_MARGIN_GIB` changes the limit.
 
 - On this host the real cause was a 4 GiB crash kernel reservation. Removing it was the better fix, and the default margin then worked.
+
+## WANGA_FUNC_2
+
+**Thinking per request.** The adapter accepts `chat_template_kwargs.enable_thinking` and `reasoning_effort`. Text before `</think>` is returned as `reasoning_content`, in both streaming and normal replies. Requests that ask for nothing keep thinking off.
+
+- Three of three thinking requests with a tool returned a correct call.
