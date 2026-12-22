@@ -53,6 +53,15 @@ struct Guard {
         if(kb("SwapFree:")+131072<swap)
             require(no_service_swap(),"swap growth");
     }
+    // A SMART query can take 9 ms when it wakes an idle SSD, and a prompt
+    // chunk asks once per layer. The sensor does not move that fast.
+    void throttle_timed(){
+        auto now=std::chrono::steady_clock::now();
+        if(now<next_sample)return;
+        throttle();
+        next_sample=now+std::chrono::seconds(2);
+    }
+    std::chrono::steady_clock::time_point next_sample{};
     void throttle()const{
         int sample=temp();
         if(sample>=73000){

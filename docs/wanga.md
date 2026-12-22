@@ -172,3 +172,15 @@ The 512K pool (`REDGUM_DOUBLE_HISTORY=1`) was run once: two chats with 224K rese
 | Two clients | 67.2 | 70.3 |
 
 - Replies matched with the same seeds. It has no effect at temperature 0 or top-p 1.
+
+## WANGA_SPEED_7
+
+**Sample the SSD temperature at most every two seconds.** The prompt path asked for the SSD temperature once per layer. One query can take 9 ms when the SSD is idle.
+
+| Total time, median of 6 | Off | On |
+|---|---|---|
+| 414 tokens | 2.81 s | 2.44 s |
+| 1,323 tokens | 3.80 s | 3.44 s |
+| 7,402 tokens | 6.72 s | 6.13 s |
+
+- The throttle limits are unchanged. Replies matched.

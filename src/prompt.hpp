@@ -1,5 +1,6 @@
 #pragma once
 #include "batch.h"
+#include "wanga.hpp"
 #include "movement.hpp"
 #include "chat_placement.hpp"
 #include "upload.hpp"
@@ -294,7 +295,10 @@ struct PromptRunner {
 };
 struct ResidentPrompt{
     Dynamic& data;
-    void check(){data.guard.check();data.guard.throttle();}
+    void check(){
+        data.guard.check();
+        if(wanga::speed(7))data.guard.throttle_timed();else data.guard.throttle();
+    }
     void before(int l,const Groups& groups){
         if(!data.active)return;
         u16 counts[experts];
