@@ -519,6 +519,7 @@ int main(int argc,char** argv)try{
     }
     fprintf(out,"ready\n");fflush(out);
     bool generating=false,greedy_mode=false;
+    const bool sampled_spec=wanga::speed(2);
     auto drain=[&]{
         if(!generating)return;
         generating=false;
@@ -806,17 +807,22 @@ int main(int argc,char** argv)try{
             first=Clock::now();
         }
         int n=job.length();
-        decode_mode(temp==0,allow_lending && AssistStore::fits(n,max_tokens,prefix && prefix->protects_history()),bridge);
+        // WANGA_SPEED_2 enables DSpark verification for temp>0 (speculative sampling).
+        const bool speculate=temp==0 || (temp>0 && sampled_spec);
+        decode_mode(speculate,allow_lending && AssistStore::fits(n,max_tokens,prefix && prefix->protects_history()),bridge);
         if(streams)fprintf(out,"tokens %d",slot);
         for(;;){
+            bool fixed=false;
             if(emitted){
-                if(proposals.queued() || (verifier && temp==0 &&
-                   verifier->attempt(proposals,run,source,job.last,max_tokens-emitted))){
+                if(proposals.queued() || (verifier && speculate &&
+                   verifier->attempt(proposals,run,source,job.last,max_tokens-emitted,temp,p,&rng))){
                     best=proposals.pop();
+                    // A sampled verifier already drew this token from the target distribution.
+                    fixed=temp>0;
                 }else best=run.step(job.last,source,true);
                 if(emitted%128==0)source.guard.check();
             }
-            job.last=sample_logits(run.c[0]->logits,run.c[1]->logits,best,temp,p,rng);
+            job.last=fixed?best:sample_logits(run.c[0]->logits,run.c[1]->logits,best,temp,p,rng);
             emitted++;
             if(streams){
                 fprintf(out," %d",job.last);

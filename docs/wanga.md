@@ -58,3 +58,14 @@ WANGA_SPEED_1=1 scripts/serve.sh worker
 - At most 44 blocks per card are pinned, about 3 GiB. They are the blocks that `DS_DRAFT_RAM` already keeps. They are unpinned when memory gets tight.
 - Greedy and sampled replies matched the earlier reference runs.
 - The gain is a fixed time per prompt, so it matters most for short ones.
+
+## WANGA_SPEED_2
+
+**Speculative sampling for one active request.** Drafts are used at temperature 0 only. With this item a draft token is kept with its probability under the target distribution. After a rejection the next token is drawn from that distribution without the rejected token, so the output follows the same distribution as plain sampling.
+
+| Eight prompts, temperature 0.7, top-p 0.95, one pass | Off | On |
+|---|---|---|
+| Tokens/s | 38.51 | 62.43 |
+
+- A synthetic test of 12 cases with 300,000 draws each found no deviation (largest z 2.54).
+- The random numbers are consumed differently, so a fixed seed gives different text than plain sampling.

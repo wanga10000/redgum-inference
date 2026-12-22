@@ -3,6 +3,8 @@
 #include "suffix.hpp"
 #include "prefix_cache.hpp"
 #include "block_trial.hpp"
+#include "spec_sample.hpp"
+#include <random>
 #ifdef FLASH_SPARK
 #include "spark.hpp"
 #include "draft_policy.hpp"
@@ -165,7 +167,25 @@ public:
         }
         return best;
     }
-    bool attempt(Request& q,Runner& run,Dynamic& source,int token,int remaining){
+    // Speculative sampling. Position k-1 predicts ids[k].
+    auto sampled_decision(const int* ids,int count,float temp,float top_p,std::mt19937_64& rng){
+        int k=1,next=-1;
+        for(;k<=count;k++){
+            flash::spec::Target P(block.logits(0,k-1),block.logits(1,k-1),block.top[k-1],temp,top_p);
+            int t=ids[k];
+            if(t==1){next=P.draw(rng);break;}
+            if(std::generate_canonical<double,53>(rng)<P.prob(t))continue;
+            next=P.draw_without(t,rng);break;
+        }
+        if(next<0){
+            flash::spec::Target P(block.logits(0,count),block.logits(1,count),block.top[count],temp,top_p);
+            next=P.draw(rng);
+        }
+        block.keep(k);
+        return decltype(block.greedy()){k-1,next};
+    }
+    bool attempt(Request& q,Runner& run,Dynamic& source,int token,int remaining,
+                 float temp=0,float top_p=1,std::mt19937_64* rng=nullptr){
         require(!q.queued() && remaining>0,"unexpected verifier step");
 #ifdef FLASH_SPARK
         int cap=5;
@@ -190,10 +210,12 @@ public:
 #ifdef FLASH_SPARK
         block.trace_cost=head && trace;
 #endif
-        const bool markers=chat_cache && chat_cache->may_preview();
+        const bool sampled=temp>0;
+        require(!sampled || rng,"sampled verification needs a generator");
+        const bool markers=!sampled && chat_cache && chat_cache->may_preview();
         if(markers)count=TurnMarkers::shape(std::span<int>(ids+1,count));
         Placement view{source,int(run.tokens.size())};
-        block.propose(std::span<const int>(ids,count+1),view,true);
+        block.propose(std::span<const int>(ids,count+1),view,!sampled);
         if(markers){
             int extra=TurnMarkers::extra(std::span<const int>(ids+1,count),
                                          std::span<const int>(block.top,count));
@@ -202,7 +224,7 @@ public:
                 chat_cache->preview(view.start,extra);
             }
         }
-        auto d=block.greedy();
+        auto d=sampled?sampled_decision(ids,count,temp,top_p,*rng):block.greedy();
         view.publish(run,1+d.accepted);
         q.head=0;q.tail=d.accepted+1;
         std::copy_n(ids+1,d.accepted,q.ready);
