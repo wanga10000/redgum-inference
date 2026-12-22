@@ -62,6 +62,44 @@ WANGA_SPEED_1=1 scripts/serve.sh worker
 - Four clients sent images at the same time: chats with identical text and different images, chats with different text, and three image chats next to a long text reply. All 33 answers named only the codes of their own images, with this item off and on.
 - The scheduler compares tokens and cannot tell images apart. Chats that differ only in their images can be placed on each other's slot. They then read again from the first image, but the answers stay correct.
 
+## WANGA_FUNC_7
+
+**Keep idle prefixes, and lend only the unused context.** All clients share one context pool. This item only applies with `REDGUM_CONCURRENT=1`.
+
+Two problems in v0.3.0:
+
+1. **Idle chats lose their prefix too easily.** An idle chat was recorded with its full reservation (prompt plus `max_tokens`), and a request that found no room was placed at position 0, on top of whatever was there. A new chat that shared a system prompt with an idle chat also took its place.
+2. **One kept prefix stops all lending.** The pool beyond 32K is lent to hot experts, but only while no prefix or active request reaches it. Keeping more prefixes would therefore make decoding slower.
+
+What changes:
+
+1. **Placement** (`server/scheduler.py`): record the length in use, and take the place that costs the fewest tokens: those of the new prompt that have to be read plus those that idle chats would lose. Age matters only when every place would destroy something. A chat then counts half after five minutes, so small and old ones go first.
+2. **Lending** (`src/assist_store.hpp`, `src/sequences.hpp`, `src/worker.cpp`): each lent slot knows which positions it covers. Slots that overlap a kept prefix or an active request are skipped, and the rest are still lent. Long chats can borrow too.
+
+Active requests are never moved, and a request still waits when only active ones are in the way. The worker still checks every range and token itself.
+
+Tokens read again, one run each, greedy, with a code hidden in every prompt. Prompt lengths differ by up to 1.5% between the two columns:
+
+| Case | Off | On |
+|---|---|---|
+| Return to a 49K chat after a 9K chat | 49,196 (36.5 s) | 10 (0.39 s) |
+| Return to a 34K chat after two agents with the same system prompt | 26,354 (20.4 s) | 12 (0.55 s) |
+| Return to a 43K chat after six minutes and another chat | not run | 12 (0.38 s) |
+
+- **No gain when nothing fits:** with five small chats beside a 34K chat, then back to the last four, three of four were read again without this item and three or four with it. With four clients filling the pool and one disconnecting, one of the other three was read again without this item, and none or one in two runs with it.
+- 25 of 26 answers were right on both sides, and the same one was wrong. Replies with one, two and four clients did not change.
+
+Decode speed of short greedy requests while a 49K chat is idle, tokens/s, alternating order in one process:
+
+| Clients | Lending all or nothing | Lending the unused part | Gain |
+|---|---|---|---|
+| 1 | 61.74, 61.72, 61.83, 61.45 | 63.37, 63.21, 63.34, 63.12 | +2.6% |
+| 2 | 71.71, 72.24, 72.41 | 73.89, 74.53, 74.10 | +2.8% |
+
+This is the speed without an idle chat (62.96 to 63.57 and 73.18 to 74.30). An earlier comparison, two runs each in a fixed order, showed no gain for one client and 1.5% for two.
+
+The 512K pool (`REDGUM_DOUBLE_HISTORY=1`) was run once: two chats with 224K reservations each, one across the 256K boundary, continued together and again after other requests with 10 or fewer tokens read. All answers were right.
+
 ## WANGA_SPEED_1
 
 **Restore the borrowed draft arena from pinned pages.** After a prompt, the draft weights return to the GPU from pageable memory, one synchronous block at a time. This pins each retained block when it is first filled and queues all uploads.

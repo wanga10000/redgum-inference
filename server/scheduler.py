@@ -7,9 +7,13 @@ import queue
 import threading
 import time
 
+from wanga import enabled
 
 WIDTH = 4
 ALIGNMENT = 128
+KEEP = enabled("FUNC", 7)
+GROWTH = 8192       # Room for the next turn of an idle chat, on top of its last reservation.
+HALF_LIFE = 300.    # Seconds until an idle chat counts half, once the pool is full.
 
 
 @dataclass(eq=False)
@@ -43,6 +47,8 @@ class Hint:
     base: int
     extent: int
     ids: list
+    room: int = 0
+    ended: float = 0.
 
     def score(self, job):
         # Only a placement hint. Worker checks exact IDs, image identity,
@@ -63,6 +69,8 @@ class Hint:
 
 def reserve(job, active, capacity, hints=None):
     """Prefer an idle matching prefix. Never displace live rows."""
+    if KEEP and hints is not None:
+        return reserve_cheapest(job, active, capacity, hints)
     free = set(range(WIDTH)) - {x.slot for x in active}
     if not free or job.extent > capacity:
         return False
@@ -114,6 +122,52 @@ def reserve(job, active, capacity, hints=None):
         if place(base, min(free)):
             return True
     return False
+
+
+def reserve_cheapest(job, active, capacity, hints):
+    """Take the place that costs the fewest tokens, read now or lost by idle chats."""
+    def overlap(base, extent, other):
+        return base < other.base+other.extent and other.base < base+extent
+
+    job.retained = 0
+    size, need, now = len(job.params[0]), job.extent, time.monotonic()
+    idle = list(hints.values())
+    starts = {0, *(x.base+x.extent for x in [*active, *idle]), *(h.base+h.room for h in idle)}
+    places = []
+    for slot in set(range(WIDTH)) - {x.slot for x in active}:
+        old = hints.get(slot)
+        for base in starts | ({old.base} if old else set()):
+            same = old.score(job) if old and job.reuse and base == old.base else 0
+            # The worker drops a history that is longer than the new range.
+            retained = old.extent if same else 0
+            extent = max(need, retained)
+            if base+extent <= capacity and not any(overlap(base, extent, x) for x in active):
+                lost = [h for h in idle if h.slot == slot or overlap(base, extent, h)]
+                places.append((base, slot, retained, same, lost))
+    if not places:
+        return False
+    # Age matters only when every place destroys something.
+    full = all(lost for *_, lost in places)
+
+    def cost(place):
+        base, slot, _, same, lost = place
+        # Shared tokens are neither read again nor lost.
+        loss = sum(h.extent/(1+(now-h.ended)/HALF_LIFE if full else 1) for h in lost)
+        return size-2*same+loss, -base, slot
+
+    job.base, job.slot, job.retained, same, lost = min(places, key=cost)
+    job.remaining = size
+    job.admitted = now
+    job.warm = same >= 2048 and size-same <= 150
+    for h in lost:
+        del hints[h.slot]
+    return True
+
+
+def idle_hint(job):
+    """Record the tokens in use, not the whole reservation."""
+    used = (len(job.params[0])+job.count+ALIGNMENT-1)//ALIGNMENT*ALIGNMENT
+    return Hint(job.slot, job.base, max(used, job.retained), job.params[0], job.extent+GROWTH, time.monotonic())
 
 
 def batch_policy(text):
@@ -235,7 +289,7 @@ class Scheduler:
                             if self.previous is x:
                                 self.previous = None
                             if packet and x.reuse and len(x.params[0]) >= 256:
-                                self.hints[x.slot] = Hint(x.slot, x.base, x.extent, x.params[0])
+                                self.hints[x.slot] = idle_hint(x) if KEEP else Hint(x.slot, x.base, x.extent, x.params[0])
                         if packet is not None:
                             x.replies.put_nowait(packet)
         except Exception as error:
