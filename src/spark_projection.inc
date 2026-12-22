@@ -86,7 +86,7 @@ __global__ void packed_dense(const U* w,const U* x,U* y,int pitch,int step,int r
     ds::Quant q{K,height,ds::mx8,data,data+height*K,nullptr,nullptr,nullptr};
     float acc[Batch]={};
     // Extra unrolling on the five-row path hurts register occupancy.
-    constexpr int roll=Batch==5?1:2;
+    constexpr int roll=(Batch==5 || Batch==2*N)?1:2;
     #pragma unroll roll
     for(int k=lane*8;k<K;k+=256){
         float weights[8];

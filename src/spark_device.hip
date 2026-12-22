@@ -113,14 +113,14 @@ __global__ void rank_three(State* a,const float* bias){
 // The scratch area for link_waves is dead after balance and available
 // until the next layer. Small integers are represented exactly in FP32.
 static_assert(N*3==15);
-__global__ void group_draft(State* a){
+__global__ void group_draft(State* a,int count){
     int id=threadIdx.x;
-    if(id>=15)return;
+    if(id>=count)return;
     int key=a[id/3].work.route.id[id%3];
     int before=0,next=0;
     #pragma unroll
     for(int j=0;j<15;j++){
-        if(key!=a[j/3].work.route.id[j%3])continue;
+        if(j>=count || key!=a[j/3].work.route.id[j%3])continue;
         if(j<id)before++;
         if(j>id && !next)next=j+1;
     }
@@ -171,12 +171,12 @@ template<int K> __global__ void grouped_experts(State* a,const B* w,const float*
     if(v>=16)draft_group<K,2>(a,w,table,v);
     else draft_group<K,1>(a,w,table,v);
 }
-void routed_experts(State* a,const B* w,const float* table,ds::Stream s){
+void routed_experts(State* a,const B* w,const float* table,ds::Stream s,int rows=N){
     constexpr int g=draft_waves*gates_per_wave,h=draft_waves*outputs_per_wave;
     static_assert(F%g==0 && H%h==0);
-    group_draft<<<1,32,0,s>>>(a);
-    grouped_experts<H><<<dim3(F/g,N*3),32*draft_waves,0,s>>>(a,w,table);
-    grouped_experts<F><<<dim3(H/h,N*3),32*draft_waves,0,s>>>(a,w,table);
+    group_draft<<<1,32,0,s>>>(a,3*rows);
+    grouped_experts<H><<<dim3(F/g,rows*3),32*draft_waves,0,s>>>(a,w,table);
+    grouped_experts<F><<<dim3(H/h,rows*3),32*draft_waves,0,s>>>(a,w,table);
 }
 
 __global__ void shared_act(State* a,const float* table){
@@ -264,4 +264,70 @@ void walk(Device d,const State* peer,int anchor,Stream s){
     }
 }
 #include "spark_walk.inc"
+// Both contexts read each weight once. Every row keeps the arithmetic of
+// the five-row path. Only the key windows and positions are per context.
+template<int K> void project_pair(const U* w,const U* x,U* y,int rows,Stream s,int groups=1,
+        int pitch=stride,int step=stride){
+    if(!packed_projection() || rows%32)throw std::runtime_error("paired draft projection");
+    packed_dense<K,2*N><<<dim3(rows/4,groups),128,0,s>>>(w,x,y,pitch,step,rows,-1);
+}
+void attention_pair(Device d,int layer,const int* anchors,U* const* caches,Stream s){
+    constexpr int M=2*N;
+    auto& l=d.l[layer];
+    auto a=d.a;
+    verify::prepare_head<<<M,256,0,s>>>(a,l.attn.norm);
+    mix_rows<<<dim3(50,M),128,0,s>>>(a,l.attn);
+    project_pair<H>(l.qa,a->x,a->qr,1280,s);
+    project_pair<H>(l.kv,a->x,a->key,512,s);
+    verify::normalization<<<dim3(3,M),256,0,s>>>(a,l.qr_norm,l.kv_norm,l.attn);
+    project_pair<1280>(l.qb,a->qr,d.query,16384,s,1,stride,16384);
+    for(int i=0;i<2;i++){
+        auto cache=caches[i];
+        rotate_keys<<<N,512,0,s>>>(a[i*N].key,cache,anchors[i],stride,true);
+        ds::attend<1,true><<<dim3(32,N),256,0,s>>>(d.query+i*N*16384,l.sink,cache,cache+128*512,
+            nullptr,anchors[i],0,-1,nullptr,anchors[i]);
+    }
+    project_pair<4096>(l.oa,d.query,a->oa,1024,s,4,16384,stride);
+    project_pair<4096>(l.ob,a->oa,a->a,H,s);
+}
+void experts_pair(Device d,int layer,const State* peer,Stream s,int rows){
+    constexpr int M=2*N;
+    auto& l=d.l[layer];
+    auto a=d.a;
+    verify::join_rows<false><<<dim3(20,M),256,0,s>>>(a,peer);
+    ff_input<<<M,256,0,s>>>(a,l.ffn.norm);
+    mix_rows<<<dim3(50,M),128,0,s>>>(a,l.ffn);
+    ds::balance<true><<<dim3(1,M),32,0,s>>>(a,l.ffn);
+    draft_router<<<dim3(32,M),128,0,s>>>(a,l.router);
+    rank_three<<<M,128,0,s>>>(a,l.bias);
+    project_pair<H>(l.gu,a->work.x,a->gated,2*F,s);
+    shared_act<<<dim3(F/128,M),128,0,s>>>(a,d.table);
+    project_pair<F>(l.down,a->inner,a->shared,H,s);
+    for(int i=0;i<2;i++){
+        routed_experts(a+i*N,l.weights,d.table,s,rows);
+        add_four<<<dim3(20,rows),256,0,s>>>(a+i*N);
+    }
+}
+// The head takes adjacent rows. Move the second context's first rows down.
+// One lane copies them in order, so overlapping ranges stay correct.
+__global__ void compact_rows(State* a){
+    int k=blockIdx.x*256+threadIdx.x;
+    for(int t=0;t<pair_rows;t++){
+        for(int j=0;j<4;j++)a[pair_rows+t].h[j][k]=a[N+t].h[j][k];
+        if(k<4)a[pair_rows+t].pre[k]=a[N+t].pre[k];
+    }
+}
+void compact_pair(State* a,Stream s){compact_rows<<<20,256,0,s>>>(a);}
+// Each context has its own anchor, path and stopping condition.
+void walk_pair(Device d,const State* peer,const int* anchors,Stream s,float threshold){
+    for(int i=0;i<2;i++){
+        for(int t=0;t<pair_rows;t++){
+            strip<16,4><<<V/64,128,0,s>>>(d,peer,anchors[i],t,threshold);
+            pick<256,128,false><<<256,128,0,s>>>(d,t,threshold);
+            pick<256,256,true><<<1,256,0,s>>>(d,t,threshold);
+        }
+        d.a+=pair_rows;peer+=pair_rows;
+        d.scores+=pair_rows*V;d.margin+=pair_rows;d.path+=pair_rows;
+    }
+}
 }

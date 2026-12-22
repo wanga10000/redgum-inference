@@ -8,7 +8,7 @@
 #include <string>
 namespace wanga {
 struct Config {
-    static constexpr int speeds=4,funcs=7;
+    static constexpr int speeds=5,funcs=7;
     bool speed[speeds+1]{},func[funcs+1]{};
     static bool read(const char* kind,int n){
         auto key="WANGA_"+std::string(kind)+"_"+std::to_string(n);
@@ -26,6 +26,7 @@ struct Config {
                 throw std::runtime_error("WANGA_SPEED_"+std::to_string(a)+" needs WANGA_SPEED_"+std::to_string(b));
         };
         // dependencies
+        needs(5,3);
     }
 };
 inline const Config& config(){static const Config c;return c;}

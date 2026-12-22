@@ -106,6 +106,42 @@ public:
             s.extent=0;
         }
     }
+    // Draft for two clients together and divide the verifier rows between
+    // them. An empty result means that they have to draft one by one.
+    struct Joint {const int* ids=nullptr;std::array<int,2> take{};};
+    Joint draft_pair(std::span<const int> slots){
+        constexpr int rows=spark_gpu::pair_rows;
+        auto* head=verifier.head;
+        if(!head || !head->pairs() || slots.size()!=2)return {};
+        require(slots[0]!=slots[1],"duplicate pair");
+        int caps[2],from[2];bool sampled[2];
+        spark::Engine::Context in[2];
+        for(int i=0;i<2;i++){
+            auto& j=jobs[slots[i]];
+            require(j.active && j.decoding && j.last!=1 && !j.proposals.queued(),"invalid pair");
+            bind(slots[i],false);
+            const int pos=int(run.tokens.size());
+            caps[i]=std::min(rows,DraftPolicy::budget(pos,j.limit-j.emitted,verifier.short_tail));
+            if(!caps[i])return {};
+            sampled[i]=j.temp>0;
+            from[i]=std::max(j.proposals.seeded,pos-spark::window);
+            require(pos>from[i],"pair seed");
+            in[i].anchor=j.last;in[i].pos=pos;
+            for(int r=0;r<2;r++)for(int k=0;k<spark::stages;k++)in[i].cache[r][k]=head->gpu[r].l[k].cache;
+        }
+        StepWatch::Token guard(run.watch,0);
+        auto begin=std::chrono::steady_clock::now();
+        for(int i=0;i<2;i++){
+            bind(slots[i],false);
+            head->seed(from[i],in[i].pos-from[i]);
+            jobs[slots[i]].proposals.seeded=in[i].pos;
+        }
+        Joint out{head->propose_pair(in)};
+        double elapsed=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
+        for(int id:slots)jobs[id].proposals.drafting+=elapsed/2;
+        out.take=DraftPolicy::share(head->margins,rows,caps,sampled,verifier.threshold);
+        return out;
+    }
     // Build a ragged batch. Give every stream an anchor before assigning
     // the remaining verifier budget. Each draft sees only its own history.
     template<class Sample> void step(Dynamic& source,std::span<const int> slots,int budget,Sample sample,bool dual=false){
@@ -115,6 +151,7 @@ public:
         ServiceBlock::Request* requests[4];
         unsigned seen=0;
         require(slots.size()>=2 && slots.size()<=4 && budget>=int(slots.size()) && budget<=6,"batch size");
+        const Joint joint=dual?draft_pair(slots):Joint{};
         for(size_t i=0;i<slots.size();i++){
             int id=slots[i];
             require(id>=0 && id<4 && !(seen&(1u<<id)),"invalid stream batch");
@@ -130,7 +167,11 @@ public:
             int n=1;
             ids[used]=j.last;
             if(j.temp)full_scores=true;
-            if(dual){
+            if(joint.ids){
+                std::copy_n(joint.ids+spark_gpu::pair_rows*i,joint.take[i],ids+used+1);
+                n+=joint.take[i];
+                q.target_draw=q.target_draw || j.temp;
+            }else if(dual){
                 // Give each independent context at most two extra rows.
                 // The walk stops after a weak gap. Never read a skipped margin.
                 int cap=std::min(2,DraftPolicy::budget(run.tokens.size(),j.limit-j.emitted,verifier.short_tail));

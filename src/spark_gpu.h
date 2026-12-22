@@ -30,5 +30,12 @@ void attention(Device,int,int,Stream);
 void start_group(State*,Stream);
 void experts(Device,int,const State*,Stream,bool grouped=false);
 void walk(Device,const State*,int,Stream);
+// Two contexts, five rows each, in one array of ten states. The head and
+// the walk use the first three rows of each.
+constexpr int pair_rows=3;
+void attention_pair(Device,int,const int* anchors,U* const* caches,Stream);
+void experts_pair(Device,int,const State*,Stream,int rows);
+void compact_pair(State*,Stream);
+void walk_pair(Device,const State*,const int* anchors,Stream,float);
 void test_walk(Device,const State*,int,Stream,int,float);
 }

@@ -3,6 +3,7 @@
 #include "spark_pack.hpp"
 #include "draft_mirror.hpp"
 #include "spark_gpu.h"
+#include "wanga.hpp"
 #include "resident.hpp"
 #include "verify_device.hpp"
 
@@ -47,10 +48,11 @@ class Engine {
         require(!c.taps && !c.trial_taps,"draft already installed");
         c.taps=c.allocate<u16>(window*3*hidden);
         c.trial_taps=c.allocate<u16>(6*3*hidden);
-        d.a=c.allocate<ds::State>(width);
+        const int contexts=wanga::speed(5)?2:1;
+        d.a=c.allocate<ds::State>(contexts*width);
         d.context=c.allocate<u16>(6*hidden);
         d.keys=c.allocate<u16>(6*512);
-        d.query=c.allocate<u16>(width*16384);
+        d.query=c.allocate<u16>(contexts*width*16384);
         d.table=device_lut(c.hot.get());
         d.norm=f("dspark.enc.output_norm.weight",hidden);
         d.outnorm=f("dspark.output_norm.weight",hidden);
@@ -58,12 +60,13 @@ class Engine {
         if(!r){
             d.prev=b("dspark.markov_w1.weight",vocab,markov);
             d.next=b("dspark.markov_w2.weight",vocab,markov);
-            d.scores=c.allocate<float>(width*vocab);
-            d.path=c.allocate<int>(width);
-            d.margin=c.allocate<float>(width);
-            margins=c.pinned<float>(width);
-            result=c.pinned<int>(width);
-            embeds=c.pinned<Vector>(2);
+            const int outputs=std::max<int>(width,2*spark_gpu::pair_rows);
+            d.scores=c.allocate<float>(outputs*vocab);
+            d.path=c.allocate<int>(outputs);
+            d.margin=c.allocate<float>(outputs);
+            margins=c.pinned<float>(outputs);
+            result=c.pinned<int>(outputs);
+            embeds=c.pinned<Vector>(3);
             run.embed.copy(noise,embeds[1].data());
         }
         for(int i=0;i<stages;i++){
@@ -141,6 +144,70 @@ public:
             auto& c=*run.c[r];c.select();
             for(int i=0;i<n;i+=6)spark_gpu::seed(gpu[r],c.taps,pos+i,std::min(6,n-i),c.stream);
         },false);
+    }
+    // Draft for two contexts in one batch, with the same arithmetic as two
+    // propose() calls. Returns three tokens each. Gaps are in margins.
+    struct Context {int anchor,pos;u16* cache[2][stages];};
+    bool pairs()const{return wanga::speed(5) && walk_mode==5 && grouped==3 && spark_gpu::packed_projection();}
+    const int* propose_pair(const Context (&in)[2]){
+        constexpr int rows=spark_gpu::pair_rows;
+        const int anchors[2]={in[0].anchor,in[1].anchor},at[2]={in[0].pos,in[1].pos};
+        for(int i=0;i<2;i++){
+            require(anchors[i]>=0 && anchors[i]<vocab && at[i]>0 && at[i]+width<=flash256::capacity,"paired draft boundary");
+            run.embed.copy(anchors[i],embeds[2*i].data()); // embeds[1] holds the noise token
+        }
+        run.both([&](int r){
+            auto& c=*run.c[r];c.select();
+            for(int i=0;i<2;i++){
+                auto a=gpu[r].a+i*width;
+                c.put(a[0].x,embeds[2*i].data(),hidden);
+                c.put(a[1].x,embeds[1].data(),hidden);
+                spark_gpu::start_group(a,c.stream);
+            }
+        },false);
+        for(int stage=0;stage<stages;stage++){
+            run.watch.layer.store(40+stage,std::memory_order_relaxed);
+            run.watch.main.set("draft_attention");
+            run.both([&](int r){
+                auto& c=*run.c[r];c.select();
+                if(stage){
+                    c.await_peer(*run.c[1-r],1);
+                    verify::join(gpu[r].a,gpu[1-r].a,2*width,c.stream);
+                }
+                u16* caches[2]={in[0].cache[r][stage],in[1].cache[r][stage]};
+                spark_gpu::attention_pair(gpu[r],stage,at,caches,c.stream);
+                c.announce(0);
+            },false);
+            run.watch.main.set("draft_experts");
+            run.both([&](int r){
+                auto& c=*run.c[r];c.select();
+                c.await_peer(*run.c[1-r],0);
+                spark_gpu::experts_pair(gpu[r],stage,gpu[1-r].a,c.stream,stage==stages-1?rows:width);
+                c.announce(1);
+            },false);
+        }
+        run.watch.main.set("draft_head");
+        run.both([&](int r){
+            auto& c=*run.c[r];c.select();
+            c.await_peer(*run.c[1-r],1);
+            for(int i=0;i<2;i++)verify::join(gpu[r].a+i*width,gpu[1-r].a+i*width,rows,c.stream);
+            // The peer reads these partials in its own join. Order the move after it.
+            c.announce(0);
+        },false);
+        run.both([&](int r){
+            auto& c=*run.c[r];c.select();
+            c.await_peer(*run.c[1-r],0);
+            spark_gpu::compact_pair(gpu[r].a,c.stream);
+            verify::parallel_head(gpu[r].a,2*rows,gpu[r].outnorm,c.lmhead,c.stream);
+            c.announce(1);
+        },false);
+        auto& c=*run.c[0];c.select();
+        c.await_peer(*run.c[1],1);
+        spark_gpu::walk_pair(gpu[0],gpu[1].a,anchors,c.stream,walk_threshold);
+        c.get(result,gpu[0].path,2*rows);c.get(margins,gpu[0].margin,2*rows);c.sync();
+        for(int j=0;j<2*rows;j++)
+            require(result[j]>=0 && result[j]<vocab && std::isfinite(margins[j]) && margins[j]>=0,"paired draft");
+        return result;
     }
     std::array<int,width> propose(int anchor){
         int pos=run.tokens.size();

@@ -147,3 +147,17 @@ The 512K pool (`REDGUM_DOUBLE_HISTORY=1`) was run once: two chats with 224K rese
 | Mean of 2 | 77.16 | 82.76 |
 
 - Replies matched. The item only acts when the verifier runs in two staggered passes.
+
+## WANGA_SPEED_5
+
+**Draft for two clients in one batch.** SPEED_3 drafts for each client in turn. This runs both drafts as one batch of ten rows and splits the four extra verifier rows by the estimated chance that each draft token is accepted, up to three per client. It needs `WANGA_SPEED_3`.
+
+| Two clients, 512 tokens each, joint tokens/s | Off | On |
+|---|---|---|
+| Greedy, TypeScript and fiction | 70.20, 71.06 | 74.63, 74.41 |
+| Greedy, SQL and explanation | 75.04 | 79.14 |
+| Sampled, TypeScript and fiction | 68.53, 68.75 | 72.48, 73.51 |
+| Sampled, SQL and explanation | 72.34 | 76.92 |
+
+- Replies matched in all four sets.
+- An offline replay of recorded drafts (45 pairs of prompts) compared other ways to split the rows: other cut-offs, expected value, recalibration and online correction. They stayed within −1.7% to +0.7% of this rule on average. Reusing leftover drafts was 1.4% to 3.3% slower.
