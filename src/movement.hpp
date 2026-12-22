@@ -1,4 +1,5 @@
 #pragma once
+#include "wanga.hpp"
 #include "resident.hpp"
 #include "heat.hpp"
 #include "assist_store.hpp"
@@ -231,6 +232,12 @@ public:
             require(units>=1 && units<=512 && !(units&(units-1)),"registration units");
         }
         const size_t block=units*bytes;
+        size_t reserve=16*GiB;
+        if(auto value=wanga::func(1)?std::getenv("REDGUM_REG_MARGIN_GIB"):nullptr){
+            double margin=std::stod(value);
+            require(margin>=1 && margin<=64,"registration margin");
+            reserve=size_t(margin*GiB);
+        }
         printf("registration units=%zu block_bytes=%zu\n",units,block);
         auto begin=Resident::Clock::now();
         auto& list=registered.list;
@@ -241,7 +248,7 @@ public:
             for(size_t offset=0;offset<p.length;offset+=block){
                 data.guard.check();
                 size_t n=std::min(block,p.length-offset);
-                if(Guard::kb("MemAvailable:")*1024<16*GiB){
+                if(Guard::kb("MemAvailable:")*1024<reserve){
                     printf("registration fallback memory chunks=%zu\n",list.size());
                     registered.clear();return false;
                 }

@@ -21,3 +21,9 @@ WANGA_SPEED_1=1 scripts/serve.sh worker
 ```
 
 `WANGA_CONFIG=/path/to/file` selects another file. Restart the worker and the adapter after a change. The worker prints the active items at startup as `wanga speed=... func=...`.
+
+## WANGA_FUNC_1
+
+**Configurable memory margin for expert registration.** Registration stops when `MemAvailable` drops below 16 GiB. The worker then fails later with "staging requires registered pools". `REDGUM_REG_MARGIN_GIB` changes the limit.
+
+- On this host the real cause was a 4 GiB crash kernel reservation. Removing it was the better fix, and the default margin then worked.
