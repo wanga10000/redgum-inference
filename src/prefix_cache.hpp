@@ -2,6 +2,8 @@
 #include "resident.hpp"
 #include "batch.h"
 #include "turn_markers.hpp"
+#include "wanga.hpp"
+#include <climits>
 #include <span>
 namespace flash {
 // One resident token history. Nonwrapping keys stay on the cards. A mark
@@ -27,6 +29,21 @@ class PrefixCache {
     std::vector<Cut> cuts;
     int protected_rows=0,protected_from=0;
     std::vector<u16> saved[2];
+
+    // WANGA_FUNC_6. Image positions share one placeholder ID, so equal IDs
+    // do not prove equal images. Return where the first difference starts.
+    static constexpr int image_id=129264;
+    static int visual_limit(const std::string& a,const std::string& b){
+        if(a==b)return INT_MAX;
+        size_t at=0;
+        for(;;){
+            auto end=a.find(';',at);
+            if(end==std::string::npos || b.find(';',at)!=end || a.compare(at,end-at,b,at,end-at))break;
+            at=end+1;
+        }
+        auto position=[&](const std::string& s){return at<s.size()?std::stoi(s.substr(at)):INT_MAX;};
+        return std::min(position(a),position(b));
+    }
 
     template<class T>static void copy(Card& c,T* dst,const T* src,size_t n){
         HIP_OK(hipMemcpyAsync(dst,src,n*sizeof(T),hipMemcpyDeviceToDevice,c.stream));
@@ -192,14 +209,23 @@ public:
         run.tokens.clear();
         int length=int(ids.size());
         int common=std::mismatch(history.begin(),history.end(),ids.begin(),ids.end()).first-history.begin();
+        const bool partial=wanga::func(6);
+        auto shared=[&](const std::string& other){return partial?visual_limit(other,key):other==key?INT_MAX:0;};
+        // Prefill can resume at a text position before an image.
+        auto usable=[&](int n,int best,int same){
+            return n && n<=same && (n<length || best>=0) &&
+                   (n>=image_end || (partial && ids[n]!=image_id));
+        };
+        const int same=std::min(common,shared(visual_key));
+        if(partial)common=same;
         Mark* hit=nullptr;
-        for(auto& m:marks)
-            if(m.n && m.n>=image_end && m.n<=common && key==visual_key && (m.n<length || m.best>=0) && (!hit || m.n>hit->n))hit=&m;
+        for(auto& m:marks)if(usable(m.n,m.best,same) && (!hit || m.n>hit->n))hit=&m;
         int depth=hit?hit->n:0,chosen_index=-1;
         for(int i=0;i<int(parked.size());i++){
             auto& b=parked[i];
             int same=std::mismatch(b.ids.begin(),b.ids.end(),ids.begin(),ids.end()).first-b.ids.begin();
-            for(auto& f:b.frames)if(f.n>depth && f.n>=image_end && f.n<=same && b.visual_key==key && (f.n<length || f.best>=0)){
+            same=std::min(same,shared(b.visual_key));
+            for(auto& f:b.frames)if(f.n>depth && usable(f.n,f.best,same)){
                 depth=f.n;chosen_index=i;
             }
         }

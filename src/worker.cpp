@@ -756,6 +756,8 @@ int main(int argc,char** argv)try{
             int start=int(run.tokens.size());
             if(start<n){
                 if(images.end>start){
+                    // A reused prefix can end on an odd text position.
+                    if((start&1) && wanga::func(6) && !images.flags[start]){run.step(ids[start],source,false);start++;}
                     require(!(start&1),"partial vision history");
                     best=batch.forward(ids,grouped,start,prefix,&images,n<job.length());
                 }else if(prefix && n-start<=150 && n==job.length()){

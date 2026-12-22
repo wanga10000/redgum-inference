@@ -46,6 +46,22 @@ WANGA_SPEED_1=1 scripts/serve.sh worker
 
 **Configurable legacy RAD size for conversion.** A checkpoint built by another `rad-convert` run can differ by a few hundred bytes in its string section. `REDGUM_MAIN_RAD_SIZE` and `REDGUM_DRAFT_RAD_SIZE` replace the two fixed sizes. All tensor checks stay in place.
 
+## WANGA_FUNC_6
+
+**Reuse the prefix before a new image.** The prefix cache compares one identity string for all images and only accepts checkpoints after the last image. Adding an image to a chat therefore reads the whole conversation again. This item compares the images one by one and resumes at the last checkpoint before the first difference. It never resumes inside an image. Encoded images were already cached by v0.3.0, so old images are not encoded again.
+
+| One run each | Positions read, off | On | Seconds, off | On |
+|---|---|---|---|---|
+| Second image, 3.7K-token chat | 3,681 | 620 | 6.50 | 2.95 |
+| Second image, 42K-token chat | 42,094 | 620 | 31.71 | 3.24 |
+| First of two images replaced | 3,681 | 1,238 | 6.54 | 3.87 |
+| Images removed, text chat continues | 2,452 | 9 | 4.76 | 0.18 |
+
+- Replies named the codes in the new images correctly after either image was replaced.
+- Wording can differ slightly from a full read. The same happens in text chats without this item: resumed and full reads differed in five of five prompts.
+- Four clients sent images at the same time: chats with identical text and different images, chats with different text, and three image chats next to a long text reply. All 33 answers named only the codes of their own images, with this item off and on.
+- The scheduler compares tokens and cannot tell images apart. Chats that differ only in their images can be placed on each other's slot. They then read again from the first image, but the answers stay correct.
+
 ## WANGA_SPEED_1
 
 **Restore the borrowed draft arena from pinned pages.** After a prompt, the draft weights return to the GPU from pageable memory, one synchronous block at a time. This pins each retained block when it is first filled and queues all uploads.
