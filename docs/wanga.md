@@ -137,3 +137,13 @@ The 512K pool (`REDGUM_DOUBLE_HISTORY=1`) was run once: two chats with 224K rese
 - Greedy replies matched the bundled v0.2.0 references. Sampled replies matched with the same seeds and arrival order.
 - Sampled requests need `WANGA_SPEED_2` as well. One client changed by −0.4% and four by +0.6%.
 - Long contexts, the 512K pool and long runs were not tested.
+
+## WANGA_SPEED_4
+
+**Queue GPU work before waiting for the CPU team.** In the staggered verifier the second pass waited for the CPU experts of the first pass before it queued its own GPU work. Now the GPU work is queued first, and the wait happens just before the next CPU rows are published.
+
+| Four clients, greedy, 512 tokens each, joint tokens/s | Off | On |
+|---|---|---|
+| Mean of 2 | 77.16 | 82.76 |
+
+- Replies matched. The item only acts when the verifier runs in two staggered passes.

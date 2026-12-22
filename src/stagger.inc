@@ -9,8 +9,9 @@ template<class Source> void stagger(int n,Source& source,std::span<const Segment
     Slice part[2]={{0,n/2},{n/2,n-n/2}};
     // Two clients may have different numbers of causal draft rows.
     // Keep each history and its rollback slot together.
-    const bool defer=dual && pack.size()==2;
-    if(defer){part[0]={0,pack[1].offset};part[1]={pack[1].offset,n-pack[1].offset};}
+    const bool paired=dual && pack.size()==2,late=wanga::speed(4);
+    const bool defer=paired || late;
+    if(paired){part[0]={0,pack[1].offset};part[1]={pack[1].offset,n-pack[1].offset};}
     Assist previous(buffers);
     Plan plans[Max];
     auto drain=[&](int r,Slice prev){
@@ -55,7 +56,7 @@ template<class Source> void stagger(int n,Source& source,std::span<const Segment
             if(split)fetch_grams(r,base,width);
             verify::first(state,width,d.layer[l],d.stream,split);
             if(pack.empty())verify::cache_sequence(state,a.index+base,a.undo,start+base,width,d.layer[l],d.stream,base);
-            else if(defer)packed_attention(r,l,pack.subspan(pass%2,1),pass%2);
+            else if(paired)packed_attention(r,l,pack.subspan(pass%2,1),pass%2);
             else packed_attention(r,l,pack.subspan(base,width),base);
             verify::parallel_outputs(state,width,d.layer[l],d.stream);
             d.announce(0);
@@ -71,7 +72,7 @@ template<class Source> void stagger(int n,Source& source,std::span<const Segment
                 // The other attention pass hides the upload. Enqueue
                 // consumption and the used event before reusing the lane.
                 if(defer)previous.compute(r,d,a.state+prev.first);
-                drain(r,prev);
+                if(!late)drain(r,prev);
             }else{
                 // The first group can pre-wake its CPU team once the
                 // local output projection finishes. The route completion
@@ -114,8 +115,14 @@ template<class Source> void stagger(int n,Source& source,std::span<const Segment
                 if(direct_rows)out[rows]=a.result+(t*chosen+i)*hidden;
                 w[rows]=plans[t].ptr[r][i];x[rows++]=side[0].post[t].x;
             }
-            if(rows)host.submit_rows(rows,w,x,direct_rows?out:nullptr);
-            else host.disarm();
+            // Late mode queues the GPU work first. The CPU team keeps its
+            // previous rows until just before the next ones are published.
+            auto submit=[&]{
+                if(late && pass)drain(r,prev);
+                if(rows)host.submit_rows(rows,w,x,direct_rows?out:nullptr);
+                else host.disarm();
+            };
+            if(!late)submit();
             extra.begin(r);
             verify::Group g{};g.state=a.state;
             for(int t=base;t<base+width;t++)for(int i=0;i<plans[t].local;i++){
@@ -123,6 +130,7 @@ template<class Source> void stagger(int n,Source& source,std::span<const Segment
                 g.weights[g.count++]=extra.resolve(r,d,plans[t].ids[i]);
             }
             verify::repeated(g,device_lut(d.hot.get()),3,d.stream);
+            if(late)submit();
             if(!defer || pass==2*layers-1)extra.compute(r,d,a.state+base);
             if(pass)gather(r,prev);
             if(pass==2*layers-1){

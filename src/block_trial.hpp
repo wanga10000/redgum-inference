@@ -1,4 +1,5 @@
 #pragma once
+#include "wanga.hpp"
 #include "runner.hpp"
 #include "verify_device.hpp"
 #include <span>
@@ -238,6 +239,8 @@ public:
         StepWatch::Token guard(run.watch,start);
         run.watch.main.set("block");
         pending=n;
+        const bool saved_direct=direct_rows;
+        if(wanga::speed(4))direct_rows=true;
         const bool across=version>=4 && (n==3 || n==5 || n==6 ||
                                         (version>=11 && (n==2 || n==4)));
         const bool inputs=across && version>=5;
@@ -543,6 +546,7 @@ public:
                 d.get(a.scores+t*64640,a.state[t].logits,64640);
             }
         });
+        direct_rows=saved_direct;
         if(n>=4 && wide_wait>=0)
             for(int r=0;r<2;r++)run.cpu[r]->exchange_wait(old_wait[r]);
         for(int t=0;t<n;t++){
