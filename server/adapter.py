@@ -134,6 +134,9 @@ def prepare(body):
         images=[images[i] for i in order]
     ids=RENDER.ids(prompt)
     data={k:v for k,v in body.items() if k in {'model','temperature','seed','top_p','n','max_tokens','max_completion_tokens'}}
+    if enabled('FUNC',3) and 'temperature' not in data:  # model card: temperature 1.0, top_p 0.95
+        data['temperature']=1.0
+        data.setdefault('top_p',0.95)
     if 'max_tokens' not in data and 'max_completion_tokens' not in data:
         remaining=serve.MAX_CTX-len(ids)
         if images and remaining<8192+1023*len(images):

@@ -33,3 +33,7 @@ WANGA_SPEED_1=1 scripts/serve.sh worker
 **Thinking per request.** The adapter accepts `chat_template_kwargs.enable_thinking` and `reasoning_effort`. Text before `</think>` is returned as `reasoning_content`, in both streaming and normal replies. Requests that ask for nothing keep thinking off.
 
 - Three of three thinking requests with a tool returned a correct call.
+
+## WANGA_FUNC_3
+
+**Model card sampling by default.** A request without `temperature` uses temperature 1.0 and top-p 0.95 instead of greedy decoding. Some clients never send a temperature, and long greedy replies without thinking could fall into repetition.
