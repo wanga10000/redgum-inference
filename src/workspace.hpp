@@ -1,4 +1,5 @@
 #pragma once
+#include "wanga.hpp"
 #include "resident.hpp"
 #include "backup_pages.hpp"
 #include "draft_mirror.hpp"
@@ -32,7 +33,21 @@ struct Workspace {
         saved=false;
     }
     size_t room=std::getenv("DS_DRAFT_RAM")?44*chunk:0;
+    // WANGA_SPEED_1. Blocks kept in host RAM have their own pages. Pin each
+    // one when it is first filled, so all uploads can be queued without a
+    // staging copy. Unpinned blocks still work through the driver's path.
+    size_t pinned=0;
+    void pin(size_t off){
+        if(off!=pinned || off+chunk>room)return;
+        if(hipHostRegister(backup.base+off,chunk,hipHostRegisterDefault)==hipSuccess)pinned+=chunk;
+        else (void)hipGetLastError();
+    }
+    void unpin(){
+        for(;pinned;pinned-=chunk)(void)hipHostUnregister(backup.base+pinned-chunk);
+    }
+    ~Workspace(){unpin();}
     void conserve(){
+        unpin();
         // No retained data is required for correctness. Return to the
         // fixed-size SSD path if memory is tight before the next save.
         if(draft && room){
@@ -125,10 +140,15 @@ struct Workspace {
                 u8* host=backup.base+off;
                 if(i+n>retained)mirror->read(c.card,i,host,n);
                 if(i<room)retained=std::max(retained,i+n);
-                c.put(tail+i,host,n);c.sync();
+                const bool own=wanga::speed(1) && i+chunk<=room;
+                if(own)pin(off);
+                c.put(tail+i,host,n);
+                // The shared block is overwritten by the next read.
+                if(!own || check)c.sync();
                 if(check)compare(host,i,n);
                 written=std::max(written,off+n);
             }
+            c.sync();
         }else{
             for(size_t i=0;i<extra;i+=stride*8)c.put(tail+i,backup.base+i,std::min(extra-i,stride*8));
             c.sync();

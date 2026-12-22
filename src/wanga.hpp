@@ -8,7 +8,7 @@
 #include <string>
 namespace wanga {
 struct Config {
-    static constexpr int speeds=0,funcs=5;
+    static constexpr int speeds=1,funcs=5;
     bool speed[speeds+1]{},func[funcs+1]{};
     static bool read(const char* kind,int n){
         auto key="WANGA_"+std::string(kind)+"_"+std::to_string(n);

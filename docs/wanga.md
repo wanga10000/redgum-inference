@@ -45,3 +45,16 @@ WANGA_SPEED_1=1 scripts/serve.sh worker
 ## WANGA_FUNC_5
 
 **Configurable legacy RAD size for conversion.** A checkpoint built by another `rad-convert` run can differ by a few hundred bytes in its string section. `REDGUM_MAIN_RAD_SIZE` and `REDGUM_DRAFT_RAD_SIZE` replace the two fixed sizes. All tensor checks stay in place.
+
+## WANGA_SPEED_1
+
+**Restore the borrowed draft arena from pinned pages.** After a prompt, the draft weights return to the GPU from pageable memory, one synchronous block at a time. This pins each retained block when it is first filled and queues all uploads.
+
+| Restore time per prompt | Off | On |
+|---|---|---|
+| 7.4K to 8.5K-token prompts, median of 6 off and 11 on | 0.40 s | 0.06 s |
+
+- The first restore after a start still reads from the SSD (1.16 s).
+- At most 44 blocks per card are pinned, about 3 GiB. They are the blocks that `DS_DRAFT_RAM` already keeps. They are unpinned when memory gets tight.
+- Greedy and sampled replies matched the earlier reference runs.
+- The gain is a fixed time per prompt, so it matters most for short ones.
