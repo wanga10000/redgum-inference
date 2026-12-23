@@ -1,4 +1,5 @@
 #pragma once
+#include "cpu_map.hpp"
 #include "expert.hpp"
 #include <thread>
 #include <pthread.h>
@@ -14,7 +15,7 @@ inline void touch_halves(u8* p,size_t bytes,int rank,bool reverse=false){
     std::atomic<bool> failed=false;
     auto fill=[&](int half){
         cpu_set_t cpus;CPU_ZERO(&cpus);
-        CPU_SET(rank*24+(half^int(reverse))*12,&cpus);
+        CPU_SET(cpu_of(rank*24+(half^int(reverse))*12),&cpus);
         if(pthread_setaffinity_np(pthread_self(),sizeof(cpus),&cpus)){
             failed=true;return;
         }

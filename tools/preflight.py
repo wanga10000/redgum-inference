@@ -21,8 +21,16 @@ def need(ok, message):
 def hardware(launch):
     need(platform.system() == 'Linux' and platform.machine() == 'x86_64', 'Expected x86-64 Linux')
     need(os.access('/usr/bin/numactl', os.X_OK), 'Install numactl')
-    need(set(range(96)) <= os.sched_getaffinity(0), 'Reference CPU IDs 0–95 unavailable')
-    for index in range(4):
+    single = os.environ.get('WANGA_FUNC_9') == '1'  # Threadripper PRO 3995WX, NPS1
+    if single:
+        shared = Path('/sys/devices/system/cpu/cpu0/cache/index3/shared_cpu_list')
+        need(set(range(128)) <= os.sched_getaffinity(0) and shared.is_file()
+             and shared.read_text().strip() == '0-3,64-67'
+             and not Path('/sys/devices/system/node/node1').exists(),
+             'WANGA_FUNC_9 expects 64 cores, four per L3, and one NUMA node')
+    else:
+        need(set(range(96)) <= os.sched_getaffinity(0), 'Reference CPU IDs 0–95 unavailable')
+    for index in range(0 if single else 4):
         start = index*12
         cpus = Path(f'/sys/devices/system/node/node{index}/cpulist')
         need(cpus.is_file() and cpus.read_text().strip() == f'{start}-{start+11},{start+48}-{start+59}',

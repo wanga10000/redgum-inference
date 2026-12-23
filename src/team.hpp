@@ -1,4 +1,5 @@
 #pragma once
+#include "cpu_map.hpp"
 #include "expert.hpp"
 #ifdef FLASH_PAIR_ROWS
 #include "paired_rows.hpp"
@@ -425,7 +426,7 @@ private:
         int index=local;
         if(layout&4)index=3*(local%4)+local/4;
         if(layout&8)index=12*local/per;
-        CPU_SET(node*12+index,&mask);
+        CPU_SET(cpu_of(node*12+index),&mask);
         if(pthread_setaffinity_np(pthread_self(),sizeof(mask),&mask))std::terminate();
 #ifdef FLASH_CLAMP
         if(utilization && !worker_hint(utilization))hint_failed.store(true,std::memory_order_relaxed);

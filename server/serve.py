@@ -3,6 +3,7 @@ import argparse, json, os, secrets, subprocess, threading, time
 from pathlib import Path
 import vision_input
 import generation
+from wanga import enabled
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from jinja2.sandbox import ImmutableSandboxedEnvironment
@@ -84,7 +85,7 @@ class Worker:
                 prefix=['/usr/bin/numactl','--localalloc']
                 print('Worker memory policy local, expert pools interleaved',flush=True)
             elif os.environ.get('DS_LOCAL_POLICY')=='2':
-                prefix=['/usr/bin/numactl','--interleave=0,1,2,3']
+                prefix=['/usr/bin/numactl','--interleave='+('all' if enabled(9) else '0,1,2,3')]
                 print('Worker memory policy interleave 0-3, expert pools in pairs',flush=True)
             self.proc=subprocess.Popen([*prefix,str(ROOT/'build/bin/worker'),str(model),str(wr),str(workers),str(slots)],
                 stdin=subprocess.PIPE,text=True,pass_fds=(wr,),cwd=ROOT)

@@ -1,4 +1,5 @@
 #pragma once
+#include "cpu_map.hpp"
 #include "resident.hpp"
 #include "heat.hpp"
 #include "assist_store.hpp"
@@ -103,7 +104,7 @@ template<class Store> class PlacementTransfers {
         long prev=0;
         try{
             cpu_set_t cpus;CPU_ZERO(&cpus);
-            CPU_SET(24*r+11,&cpus);CPU_SET(24*r+23,&cpus);
+            CPU_SET(cpu_of(24*r+11),&cpus);CPU_SET(cpu_of(24*r+23),&cpus);
             pthread_setaffinity_np(pthread_self(),sizeof(cpus),&cpus);
             lane[r][0]->queue.select();
             for(;;){

@@ -1,5 +1,6 @@
 // Local inference process. Only the HTTP frontend creates this subprocess.
 // Write logs to stdout. Reserve a private pipe for one response token at a time.
+#include "cpu_map.hpp"
 #include "prompt.hpp"
 #include "service_block.hpp"
 #include "known_rows.hpp"
@@ -513,7 +514,7 @@ int main(int argc,char** argv)try{
         run.both([&](int r){
             cpu_set_t mask=producer_mask[r];
             if(active){
-                int core=r*24+(producer_mode==4?14:2);
+                int core=cpu_of(r*24+(producer_mode==4?14:2));
                 require(CPU_ISSET(core,&mask),"unavailable producer CPU");
                 CPU_ZERO(&mask);CPU_SET(core,&mask);
             }

@@ -1,4 +1,5 @@
 #pragma once
+#include "cpu_map.hpp"
 #include <atomic>
 #include <thread>
 #include <immintrin.h>
@@ -28,7 +29,7 @@ class CopyTeam {
     }
     void loop(int id){
         cpu_set_t cpu;CPU_ZERO(&cpu);
-        CPU_SET(rank*24+id%2*12+id/2,&cpu);
+        CPU_SET(cpu_of(rank*24+id%2*12+id/2),&cpu);
         // A failed affinity request only affects performance.
         (void)pthread_setaffinity_np(pthread_self(),sizeof(cpu),&cpu);
         unsigned prev=0;
