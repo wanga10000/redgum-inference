@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 504" width="880" role="img" font-family="system-ui,sans-serif">
+<title>v0.3.0 and v0.4.0, each with the optional changes off and on</title>
+<style>.bg{fill:#fff}.t{fill:#1a1a1a}.s{fill:#666}.g{stroke:#e7e7e7}.a{fill:#ee8a50}.b{fill:#a83c0c}.c{fill:#5b9fe8}.d{fill:#1c55a8}@media(prefers-color-scheme:dark){.bg{fill:#0d1117}.t{fill:#efefef}.s{fill:#9c9c9c}.g{stroke:#303030}.a{fill:#d9763f}.b{fill:#a3471f}.c{fill:#5598e7}.d{fill:#2b62b0}}</style>
+<rect class="bg" width="880" height="504"/>
+<rect class="a" x="46" y="16" width="11" height="11" rx="2"/><text class="s" x="63" y="26" font-size="13">0.3.0</text>
+<rect class="b" x="126" y="16" width="11" height="11" rx="2"/><text class="s" x="143" y="26" font-size="13">wanga-0.3.0</text>
+<rect class="c" x="251" y="16" width="11" height="11" rx="2"/><text class="s" x="268" y="26" font-size="13">0.4.0</text>
+<rect class="d" x="331" y="16" width="11" height="11" rx="2"/><text class="s" x="348" y="26" font-size="13">wanga-0.4.0</text>
+<text class="t" x="46" y="60" font-size="14" font-weight="500">Decode, all clients together, tokens/s (higher is better)</text>
+<line class="g" x1="46" x2="870" y1="228.0" y2="228.0"/><text class="s" x="40" y="232.0" font-size="11" text-anchor="end">0</text>
+<line class="g" x1="46" x2="870" y1="190.5" y2="190.5"/><text class="s" x="40" y="194.5" font-size="11" text-anchor="end">25</text>
+<line class="g" x1="46" x2="870" y1="153.0" y2="153.0"/><text class="s" x="40" y="157.0" font-size="11" text-anchor="end">50</text>
+<line class="g" x1="46" x2="870" y1="115.5" y2="115.5"/><text class="s" x="40" y="119.5" font-size="11" text-anchor="end">75</text>
+<line class="g" x1="46" x2="870" y1="78.0" y2="78.0"/><text class="s" x="40" y="82.0" font-size="11" text-anchor="end">100</text>
+<text class="s" x="128.4" y="245" font-size="12" text-anchor="middle">1 client</text>
+<rect class="a" x="65.4" y="137.6" width="30" height="90.4" rx="2"/><text class="s" x="80.4" y="133.6" font-size="11" text-anchor="middle">60.3</text>
+<rect class="b" x="97.4" y="135.8" width="30" height="92.2" rx="2"/><text class="s" x="112.4" y="131.8" font-size="11" text-anchor="middle">61.5</text>
+<rect class="c" x="129.4" y="135.3" width="30" height="92.7" rx="2"/><text class="s" x="144.4" y="131.3" font-size="11" text-anchor="middle">61.8</text>
+<rect class="d" x="161.4" y="135.4" width="30" height="92.6" rx="2"/><text class="s" x="176.4" y="131.4" font-size="11" text-anchor="middle">61.8</text>
+<text class="s" x="293.2" y="245" font-size="12" text-anchor="middle">2 clients</text>
+<rect class="a" x="230.2" y="142.8" width="30" height="85.2" rx="2"/><text class="s" x="245.2" y="138.8" font-size="11" text-anchor="middle">56.8</text>
+<rect class="b" x="262.2" y="128.0" width="30" height="100.0" rx="2"/><text class="s" x="277.2" y="124.0" font-size="11" text-anchor="middle">66.7</text>
+<rect class="c" x="294.2" y="125.5" width="30" height="102.5" rx="2"/><text class="s" x="309.2" y="121.5" font-size="11" text-anchor="middle">68.3</text>
+<rect class="d" x="326.2" y="125.9" width="30" height="102.1" rx="2"/><text class="s" x="341.2" y="121.9" font-size="11" text-anchor="middle">68.1</text>
+<text class="s" x="458.0" y="245" font-size="12" text-anchor="middle">3 clients</text>
+<rect class="a" x="395.0" y="132.3" width="30" height="95.7" rx="2"/><text class="s" x="410.0" y="128.3" font-size="11" text-anchor="middle">63.8</text>
+<rect class="b" x="427.0" y="132.5" width="30" height="95.5" rx="2"/><text class="s" x="442.0" y="128.5" font-size="11" text-anchor="middle">63.7</text>
+<rect class="c" x="459.0" y="131.1" width="30" height="96.9" rx="2"/><text class="s" x="474.0" y="127.1" font-size="11" text-anchor="middle">64.6</text>
+<rect class="d" x="491.0" y="131.2" width="30" height="96.8" rx="2"/><text class="s" x="506.0" y="127.2" font-size="11" text-anchor="middle">64.6</text>
+<text class="s" x="622.8" y="245" font-size="12" text-anchor="middle">4 clients</text>
+<rect class="a" x="559.8" y="119.9" width="30" height="108.1" rx="2"/><text class="s" x="574.8" y="115.9" font-size="11" text-anchor="middle">72.0</text>
+<rect class="b" x="591.8" y="113.0" width="30" height="115.0" rx="2"/><text class="s" x="606.8" y="109.0" font-size="11" text-anchor="middle">76.7</text>
+<rect class="c" x="623.8" y="111.9" width="30" height="116.1" rx="2"/><text class="s" x="638.8" y="107.9" font-size="11" text-anchor="middle">77.4</text>
+<rect class="d" x="655.8" y="112.1" width="30" height="115.9" rx="2"/><text class="s" x="670.8" y="108.1" font-size="11" text-anchor="middle">77.2</text>
+<text class="s" x="787.6" y="245" font-size="12" text-anchor="middle">1, idle 34K chat</text>
+<rect class="a" x="724.6" y="122.4" width="30" height="105.6" rx="2"/><text class="s" x="739.6" y="118.4" font-size="11" text-anchor="middle">70.4</text>
+<rect class="b" x="756.6" y="116.0" width="30" height="112.0" rx="2"/><text class="s" x="771.6" y="112.0" font-size="11" text-anchor="middle">74.7</text>
+<rect class="c" x="788.6" y="118.2" width="30" height="109.8" rx="2"/><text class="s" x="803.6" y="114.2" font-size="11" text-anchor="middle">73.2</text>
+<rect class="d" x="820.6" y="115.6" width="30" height="112.4" rx="2"/><text class="s" x="835.6" y="111.6" font-size="11" text-anchor="middle">74.9</text>
+<text class="t" x="46" y="290" font-size="14" font-weight="500">Whole request, seconds (lower is better)</text>
+<line class="g" x1="46" x2="870" y1="458.0" y2="458.0"/><text class="s" x="40" y="462.0" font-size="11" text-anchor="end">0</text>
+<line class="g" x1="46" x2="870" y1="420.5" y2="420.5"/><text class="s" x="40" y="424.5" font-size="11" text-anchor="end">10</text>
+<line class="g" x1="46" x2="870" y1="383.0" y2="383.0"/><text class="s" x="40" y="387.0" font-size="11" text-anchor="end">20</text>
+<line class="g" x1="46" x2="870" y1="345.5" y2="345.5"/><text class="s" x="40" y="349.5" font-size="11" text-anchor="end">30</text>
+<line class="g" x1="46" x2="870" y1="308.0" y2="308.0"/><text class="s" x="40" y="312.0" font-size="11" text-anchor="end">40</text>
+<text class="s" x="128.4" y="475" font-size="12" text-anchor="middle">Back to 36K chat</text>
+<rect class="a" x="65.4" y="347.1" width="30" height="110.9" rx="2"/><text class="s" x="80.4" y="343.1" font-size="11" text-anchor="middle">29.6</text>
+<rect class="b" x="97.4" y="456.6" width="30" height="1.4" rx="2"/><text class="s" x="112.4" y="452.6" font-size="11" text-anchor="middle">0.4</text>
+<rect class="c" x="129.4" y="349.8" width="30" height="108.2" rx="2"/><text class="s" x="144.4" y="345.8" font-size="11" text-anchor="middle">28.9</text>
+<rect class="d" x="161.4" y="456.6" width="30" height="1.4" rx="2"/><text class="s" x="176.4" y="452.6" font-size="11" text-anchor="middle">0.4</text>
+<text class="s" x="293.2" y="475" font-size="12" text-anchor="middle">Back to 37K chat</text>
+<rect class="a" x="230.2" y="372.4" width="30" height="85.6" rx="2"/><text class="s" x="245.2" y="368.4" font-size="11" text-anchor="middle">22.8</text>
+<rect class="b" x="262.2" y="456.7" width="30" height="1.3" rx="2"/><text class="s" x="277.2" y="452.7" font-size="11" text-anchor="middle">0.3</text>
+<rect class="c" x="294.2" y="372.6" width="30" height="85.4" rx="2"/><text class="s" x="309.2" y="368.6" font-size="11" text-anchor="middle">22.8</text>
+<rect class="d" x="326.2" y="456.8" width="30" height="1.2" rx="2"/><text class="s" x="341.2" y="452.8" font-size="11" text-anchor="middle">0.3</text>
+<text class="s" x="458.0" y="475" font-size="12" text-anchor="middle">Add an image</text>
+<rect class="a" x="395.0" y="422.3" width="30" height="35.7" rx="2"/><text class="s" x="410.0" y="418.3" font-size="11" text-anchor="middle">9.5</text>
+<rect class="b" x="427.0" y="448.7" width="30" height="9.3" rx="2"/><text class="s" x="442.0" y="444.7" font-size="11" text-anchor="middle">2.5</text>
+<rect class="c" x="459.0" y="423.3" width="30" height="34.7" rx="2"/><text class="s" x="474.0" y="419.3" font-size="11" text-anchor="middle">9.3</text>
+<rect class="d" x="491.0" y="448.7" width="30" height="9.3" rx="2"/><text class="s" x="506.0" y="444.7" font-size="11" text-anchor="middle">2.5</text>
+<text class="s" x="622.8" y="475" font-size="12" text-anchor="middle">Swap an image</text>
+<rect class="a" x="559.8" y="422.3" width="30" height="35.7" rx="2"/><text class="s" x="574.8" y="418.3" font-size="11" text-anchor="middle">9.5</text>
+<rect class="b" x="591.8" y="448.7" width="30" height="9.3" rx="2"/><text class="s" x="606.8" y="444.7" font-size="11" text-anchor="middle">2.5</text>
+<rect class="c" x="623.8" y="423.3" width="30" height="34.7" rx="2"/><text class="s" x="638.8" y="419.3" font-size="11" text-anchor="middle">9.3</text>
+<rect class="d" x="655.8" y="448.7" width="30" height="9.3" rx="2"/><text class="s" x="670.8" y="444.7" font-size="11" text-anchor="middle">2.5</text>
+<text class="s" x="787.6" y="475" font-size="12" text-anchor="middle">Thinking chat</text>
+<text class="s" x="739.6" y="454" font-size="11" text-anchor="middle">n/a</text>
+<rect class="b" x="756.6" y="417.6" width="30" height="40.4" rx="2"/><text class="s" x="771.6" y="413.6" font-size="11" text-anchor="middle">10.8</text>
+<rect class="c" x="788.6" y="415.6" width="30" height="42.4" rx="2"/><text class="s" x="803.6" y="411.6" font-size="11" text-anchor="middle">11.3</text>
+<rect class="d" x="820.6" y="453.5" width="30" height="4.5" rx="2"/><text class="s" x="835.6" y="449.5" font-size="11" text-anchor="middle">1.2</text>
+</svg>
