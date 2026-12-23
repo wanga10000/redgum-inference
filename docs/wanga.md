@@ -118,6 +118,7 @@ REDGUM_REFUSAL_SCALE=1.0
 ```
 
 - The file holds 5,120 little-endian float32 values. The worker normalizes them. **No vector is included in this branch.**
+- The vector I use comes from the [AtomicChat uncensored LoRA for V4.1 Flash 1214](https://huggingface.co/AtomicChat/DeepSeek-V4.1-Flash-1214-Uncensored-GGUF). The worker does not load the LoRA file itself.
 - It covers attention, the shared and routed experts, and the Engram value, for prompts, single tokens and verified drafts. Embeddings are not changed.
 - The DSpark draft model is not changed either. The main model still chooses every token, so this can only affect how many drafts are accepted.
 - The v0.4.0 estimate of the next layer's experts ignores the direction. It only decides what to read early.
