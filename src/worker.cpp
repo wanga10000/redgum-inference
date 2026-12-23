@@ -533,6 +533,13 @@ int main(int argc,char** argv)try{
     }
     fprintf(out,"ready\n");fflush(out);
     bool generating=false,greedy_mode=false;
+    // Experts may use the part of the pool that no context needs.
+    const bool partial=streams && wanga::func(7);
+    auto borrow=[&](bool lend,bool resume){
+        if(resume)reuse->resume(&source.heat);
+        else reuse->reset(lend?&source.heat:nullptr);
+        if(lend && partial)streams->hold(*reuse);
+    };
     auto drain=[&]{
         if(!generating)return;
         generating=false;
@@ -571,8 +578,7 @@ int main(int argc,char** argv)try{
         if(reuse && greedy){
             bool eligible=lend;
             retained=eligible && reuse->extended();
-            if(retained && bridge)reuse->resume(&source.heat);
-            else reuse->reset(eligible?&source.heat:nullptr);
+            borrow(eligible,retained && bridge);
             printf("generation temporary slots=%d\n",reuse->size());
             verifier->use_store(reuse.get(),&source.heat);
             Policy generation_policy=policy;
@@ -640,7 +646,7 @@ int main(int argc,char** argv)try{
             std::string command;
             require(bool(in>>command>>count>>budget) && count>=2 && count<=4,"group command");
             for(int i=0;i<count;i++)require(bool(in>>ids[i]),"group id");
-            decode_mode(true,streams->lendable(),false);
+            decode_mode(true,partial || streams->lendable(),false);
             // Optional lab policy supplied by the local scheduler, never by HTTP.
             Policy normal=policy;
             normal.min_gain=4.15f;
@@ -759,6 +765,9 @@ int main(int argc,char** argv)try{
             if(reset_heat)source.heat.retain(reused>=2048 && job.length()-reused<=150?.85f:0.f);
         }
         const bool allow_lending=!streams || streams->lendable();
+        auto may_lend=[&](int n){
+            return partial || (allow_lending && AssistStore::fits(n,max_tokens,prefix && prefix->protects_history()));
+        };
         bool bridge=false;
         if(!job.decoding){
             drain();
@@ -796,10 +805,9 @@ int main(int argc,char** argv)try{
                                      (fresh || (boost && carry && temp==0));
                     if(share){
                         require(!source.transfers->cache && !known->borrowed,"append scratch already in use");
-                        bool lend=allow_lending && AssistStore::fits(n,max_tokens,prefix->protects_history());
+                        bool lend=may_lend(n);
                         bridge=lend && reuse->extended();
-                        if(bridge && previous && !fresh)reuse->resume(&source.heat);
-                        else reuse->reset(lend?&source.heat:nullptr);
+                        borrow(lend,bridge && previous && !fresh);
                         known->borrowed=reuse.get();
                     }
                     while(known && rows.size()>=7){
@@ -849,7 +857,7 @@ int main(int argc,char** argv)try{
         }
         int n=job.length();
         const bool speculate=temp==0 || sampled_spec;
-        decode_mode(speculate,allow_lending && AssistStore::fits(n,max_tokens,prefix && prefix->protects_history()),bridge);
+        decode_mode(speculate,may_lend(n),bridge);
         if(streams)fprintf(out,"tokens %d",slot);
         for(;;){
             bool verified=false;

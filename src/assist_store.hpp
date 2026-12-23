@@ -21,6 +21,8 @@ class AssistStore {
     int owner[max_slots],where[layers*experts],limit[2]{};
     int stamp[max_slots]{},clock=0;
     bool busy[max_slots]{};
+    int from[max_slots]{},to[max_slots]{};  // positions of a history slot
+    bool held[max_slots]{};
     u8* dev[2][max_slots]{};
 public:
     long hits=0,saved=0,uploads=0,overflow=0;
@@ -41,8 +43,15 @@ public:
             int ratio=l==20?1:2;
             auto span=[&](u16* base,int columns){
                 require(base,"history allocation");
+                const int first=limit[r];
                 add(r,base+(reserved/ratio)*columns,
                     size_t((flash256::capacity-reserved)/ratio)*columns*sizeof(u16));
+                const size_t row=columns*sizeof(u16);
+                for(int i=first;i<limit[r];i++){
+                    const size_t at=(i-first)*bytes;
+                    from[i]=reserved+int(at/row)*ratio;
+                    to[i]=reserved+int((at+bytes+row-1)/row)*ratio;
+                }
             };
             span(layer[l].keys,128);
             span(layer[l].compressed,512);
@@ -64,6 +73,7 @@ public:
         std::fill_n(owner,max_slots,-1);
         std::fill_n(where,layers*experts,-1);
         std::fill_n(stamp,max_slots,0);
+        std::fill_n(held,max_slots,false);
         release();
         clock=0;hits=saved=uploads=overflow=0;
     }
@@ -73,11 +83,19 @@ public:
     bool extended()const{return ordinary[0]>0 && ordinary[1]>0;}
     void resume(const Heat* scores){
         require(heat && heat==scores && active==limit[0],"ineligible cache resume");
+        std::fill_n(held,max_slots,false);
         for(int i=0;i<active;i++){
             require(!busy[i] && (owner[i]<0 || where[owner[i]]==i),"cache still in use");
             stamp[i]=std::max(-1000000,stamp[i]-clock);
         }
         clock=0;hits=saved=uploads=overflow=0;
+    }
+    // Keep experts out of the history rows of positions [begin, end).
+    void hold(int begin,int end){
+        for(int i=ordinary[0];i<limit[0];i++)if(begin<to[i] && from[i]<end){
+            held[i]=true;
+            if(owner[i]>=0){where[owner[i]]=-1;owner[i]=-1;}
+        }
     }
     void layer(){++clock;}
     u8* address(int r,int slot)const{
@@ -96,7 +114,7 @@ public:
         if(heat){
             float best=0;
             for(int j=0;j<size();j++){
-                if(busy[j] || stamp[j]==clock)continue;
+                if(busy[j] || held[j] || stamp[j]==clock)continue;
                 float score=retention(j);
                 if(slot<0 || score<best){best=score;slot=j;}
                 if(owner[j]<0)break;

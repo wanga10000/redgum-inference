@@ -226,6 +226,11 @@ public:
             run.tokens.resize(pack[i].pos+pack[i].keep);
         }
     }
+    // Idle prefixes and active contexts keep their rows, with room for
+    // one verifier group after each range.
+    void hold(AssistStore& store)const{
+        for(auto& s:slot)if(s.extent)store.hold(s.base,s.base+s.extent+8);
+    }
     bool lendable()const{
         for(auto& s:slot)if(s.extent && s.base+s.extent>32768)return false;
         return true;

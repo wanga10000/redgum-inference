@@ -8,7 +8,7 @@
 #include <string>
 namespace wanga {
 // Numbers follow the v0.3.0 branch. Missing ones are not part of this branch.
-inline constexpr int funcs[]={4,6};
+inline constexpr int funcs[]={4,6,7};
 struct Config {
     bool func[16]{};
     static bool read(int n){
