@@ -192,7 +192,7 @@ public:
         history.clear();visual_key.clear();parked.clear();anchor=0;saved_rows=0;preview_rows=0;
         for(auto& m:marks)m.n=0;
     }
-    explicit PrefixCache(Runner& r,bool compact=false):marks(compact?4:slots),run(r){
+    explicit PrefixCache(Runner& r,bool compact=false):marks(compact?wanga::func(10)?5:4:slots),run(r){
         for(auto& m:marks)for(int j=0;j<2;j++){
             auto& c=*run.c[j];c.select();auto& d=m.rank[j];
             d.rings=c.allocate<u16>(ring*layers);
@@ -272,7 +272,12 @@ public:
         // Reserve one independent slot for the shared system and tools.
         if(anchor>=start+window && anchor<start+n)cuts.push_back({anchor,&assign(anchor,-1)});
         const int end=start+n,tail=((end-1)/window)*window;
-        if(marks.size()<slots)return; // Small caches keep the anchor and request boundaries.
+        if(marks.size()<slots){ // Small caches keep the anchor and request boundaries.
+            // WANGA_FUNC_10. The next turn of a thinking chat differs at the
+            // final <think>, so also keep one checkpoint just before the end.
+            if(wanga::func(10) && tail>=start+window && tail!=anchor)cuts.push_back({tail,&assign(tail,-1)});
+            return;
+        }
         int first=std::max(start+window,tail-6*2048);
         for(int i=(first+2047)/2048*2048;i<tail;i+=2048)
             if(i!=anchor)cuts.push_back({i,&assign(i,-1)});
