@@ -4,6 +4,7 @@
 #include <list>
 #include <sstream>
 #include <sys/mman.h>
+#include "wanga.hpp"
 
 namespace flash {
 namespace vit=redgum::vision;
@@ -35,7 +36,19 @@ public:
         int fd=open(filename,O_RDONLY|O_CLOEXEC);
         struct stat st{};
         require(fd>=0 && !fstat(fd,&st) && st.st_size==off_t(length),"vision file extent");
-        void* p=mmap(nullptr,length,PROT_READ,MAP_PRIVATE,fd,0);
+        void* p;
+        if(wanga::func(11)){
+            // The driver cannot pin a file mapping, so every upload fails
+            // once per block and then falls back. Private pages can be pinned.
+            p=mmap(nullptr,length,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+            require(p!=MAP_FAILED,"vision memory");
+            (void)madvise(p,length,MADV_HUGEPAGE);
+            for(size_t at=0;at<length;){
+                ssize_t n=pread(fd,static_cast<u8*>(p)+at,length-at,at);
+                require(n>0,"vision file read");
+                at+=n;
+            }
+        }else p=mmap(nullptr,length,PROT_READ,MAP_PRIVATE,fd,0);
         close(fd);
         require(p!=MAP_FAILED,"vision file mapping");
         base=static_cast<const u8*>(p);
