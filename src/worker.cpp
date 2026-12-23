@@ -18,6 +18,8 @@
 #include "../tests/graph_probe.hpp"
 #include "nucleus.hpp"
 #include <random>
+#include <cmath>
+#include <fstream>
 #include <iostream>
 #include "wanga.hpp"
 using namespace flash;
@@ -67,6 +69,25 @@ int main(int argc,char** argv)try{
     require(workers>=4 && workers<=48 && workers%4==0,"worker count");
     Model model(argv[1]);
     Runner run(model);
+    if(wanga::func(8)){
+        // Remove one direction from everything the main model writes to the
+        // residual streams. The file holds 5120 float32 values.
+        const char* path=std::getenv("REDGUM_REFUSAL");
+        require(path && *path,"WANGA_FUNC_8 needs REDGUM_REFUSAL");
+        const char* text=std::getenv("REDGUM_REFUSAL_SCALE");
+        const float scale=text && *text?std::stof(text):1.f;
+        std::vector<float> direction(hidden);
+        std::ifstream file(path,std::ios::binary);
+        require(bool(file.read(reinterpret_cast<char*>(direction.data()),hidden*sizeof(float))) &&
+                file.peek()==EOF,"refusal vector file");
+        double norm=0;
+        for(float v:direction)norm+=double(v)*v;
+        require(std::isfinite(norm) && norm>0 && std::isfinite(scale),"refusal vector values");
+        for(float& v:direction)v=float(v/std::sqrt(norm));
+        for(int r=0;r<2;r++){run.c[r]->select();ds::set_refusal(direction.data(),scale);}
+        run.c[0]->select();
+        printf("refusal direction scale=%.3f\n",scale);
+    }
     if(auto v=std::getenv("DS_ROW_READERS")){
         int n=std::stoi(v);
         run.reader=std::make_unique<EngramReads>(run.eng,n);

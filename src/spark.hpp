@@ -130,8 +130,8 @@ public:
     float* margins=nullptr;
     int grouped=0; // bit 0 batches residuals, bit 1 batches initial rows
     void join_stage(int r,ds::Stream stream){
-        if(grouped&1)verify::join(gpu[r].a,gpu[1-r].a,width,stream);
-        else for(int i=0;i<width;i++)ds::finish_experts(gpu[r].a+i,gpu[1-r].a[i].ffn,stream);
+        if(grouped&1)verify::join(gpu[r].a,gpu[1-r].a,width,stream,false);
+        else for(int i=0;i<width;i++)ds::finish_experts(gpu[r].a+i,gpu[1-r].a[i].ffn,stream,false);
     }
     int walk_mode=0;
     float walk_threshold=0;
@@ -248,7 +248,7 @@ public:
                 auto& c=*run.c[r];c.select();
                 if(l){
                     c.await_peer(*run.c[1-r],1);
-                    verify::join(gpu[r].a,gpu[1-r].a,2*width,c.stream);
+                    verify::join(gpu[r].a,gpu[1-r].a,2*width,c.stream,false);
                 }
                 spark_gpu::twin_attention(gpu[r],l,in[0].rank[r],in[1].rank[r],c.stream);
                 c.announce(0);

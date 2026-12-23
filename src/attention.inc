@@ -173,7 +173,7 @@ void attention_values(State* a,const Layer& l,int pos,Stream s,int mode,int opt,
     };
     if(l.gate){
         linear(l.ngram,a->ngram,a->kvtable,s);
-        engram_update<<<4,256,0,s>>>(a,l.gate,a->kvtable);
+        engram_launch(a,l.gate,a->kvtable,1,s);
     }
     bool mix=(opt&64) && l.qa.bits==l.kv.bits && (l.qa.bits==6 || l.qa.bits==5 || l.qa.bits==mx8);
     connect(a,l.attn,a->x,s,(opt&56)|(mix?4:0));

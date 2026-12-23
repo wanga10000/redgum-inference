@@ -26,6 +26,18 @@ template<int T> __device__ __forceinline__ float total(float v){
     __syncthreads();
     return v;
 }
+// WANGA_FUNC_8. Host dispatch picks the variants that remove this direction
+// only after set_refusal() with a nonzero scale.
+__constant__ float refusal_r[5120];
+__constant__ float refusal_s;
+inline bool& refusal_flag(){static bool on=false;return on;}
+void set_refusal(const float* r,float s){
+    if(hipMemcpyToSymbol(HIP_SYMBOL(refusal_r),r,5120*sizeof(float))!=hipSuccess ||
+       hipMemcpyToSymbol(HIP_SYMBOL(refusal_s),&s,sizeof(float))!=hipSuccess)
+        throw std::runtime_error("refusal upload");
+    refusal_flag()=s!=0.f;
+}
+bool refusal_enabled(){return refusal_flag();}
 __device__ __forceinline__ W bits6(const B* bytes,int i){
     auto p=bytes+3*(i/4);
     return (W(p[0])|(W(p[1])<<8)|(W(p[2])<<16))>>(6*(i%4))&63;
@@ -254,6 +266,33 @@ template<class FrameT> __device__ __forceinline__ void residual_body(FrameT* a,c
 template<class FrameT> __global__ void residual(FrameT* a,const U* peer,const U* partial){
     residual_body(a+blockIdx.y,peer+blockIdx.y*5120,partial+blockIdx.y*5120);
 }
+// One 1024-lane workgroup per row: project the joined output off the
+// refusal direction, then apply the same stream update as residual_body.
+template<class FrameT> __device__ __forceinline__ void residual_ref_body(FrameT* a,const U* peer,const U* partial){
+    float d=0;
+    for(int k=threadIdx.x;k<5120;k+=1024)d+=refusal_r[k]*widen(narrow(widen(partial[k])+widen(peer[k])));
+    d=total<1024>(d)*refusal_s;
+    for(int k=threadIdx.x;k<5120;k+=1024){
+        float y=widen(narrow(widen(partial[k])+widen(peer[k])))-d*refusal_r[k];
+        float h[4];
+        #pragma unroll
+        for(int i=0;i<4;i++)h[i]=widen(a->h[i][k]);
+        #pragma unroll
+        for(int j=0;j<4;j++){
+            float v=0;
+            #pragma unroll
+            for(int i=0;i<4;i++)v+=a->comb[i*4+j]*h[i];
+            a->h[j][k]=narrow(v+a->post[j]*y);
+        }
+    }
+}
+template<class FrameT> __global__ __launch_bounds__(1024) void residual_ref(FrameT* a,const U* peer,const U* partial){
+    residual_ref_body(a+blockIdx.y,peer+blockIdx.y*5120,partial+blockIdx.y*5120);
+}
+template<class FrameT> inline void residual_launch(FrameT* a,const U* peer,const U* partial,int n,Stream s,bool main=true){
+    if(main && refusal_flag())residual_ref<<<dim3(1,n),1024,0,s>>>(a,peer,partial);
+    else residual<<<dim3(20,n),256,0,s>>>(a,peer,partial);
+}
 // Reuse the same 256-lane sum tree and the original BF16 rounding
 // point. The normalized input only needs the previous sublayer's gates.
 __device__ __forceinline__ void collapse_norm_body(State* a,U* out,const float* norm){
@@ -297,7 +336,7 @@ static void connect(State* a,Link l,U* x,Stream s,int opt){
     }
     if(!(opt&4))update_link(a,l,s,opt);
 }
-template<class FrameT> __global__ void engram_update(FrameT* a,const float* gate,const U* kvtable){
+template<class FrameT,bool R=false> __global__ void engram_update(FrameT* a,const float* gate,const U* kvtable){
     a+=blockIdx.y;kvtable+=blockIdx.y*25600;
     int j=blockIdx.x;
     float sx=0,sk=0,prod=0;
@@ -308,7 +347,19 @@ template<class FrameT> __global__ void engram_update(FrameT* a,const float* gate
     float dx=total<256>(sx),dk=total<256>(sk),v=total<256>(prod);
     v/=sqrtf(dx/5120.f+1e-20f)*sqrtf(dk/5120.f+1e-20f)*sqrtf(5120.f);
     float g=sigmoid(copysignf(sqrtf(fmaxf(1e-6f,fabsf(v))),v));
-    for(int i=threadIdx.x;i<5120;i+=256)a->h[j][i]=narrow(widen(a->h[j][i])+g*widen(kvtable[20480+i]));
+    if constexpr(R){
+        float dv=0;
+        for(int i=threadIdx.x;i<5120;i+=256)dv+=refusal_r[i]*widen(kvtable[20480+i]);
+        dv=total<256>(dv)*refusal_s;
+        for(int i=threadIdx.x;i<5120;i+=256)
+            a->h[j][i]=narrow(widen(a->h[j][i])+g*(widen(kvtable[20480+i])-dv*refusal_r[i]));
+    }else{
+        for(int i=threadIdx.x;i<5120;i+=256)a->h[j][i]=narrow(widen(a->h[j][i])+g*widen(kvtable[20480+i]));
+    }
+}
+template<class FrameT> inline void engram_launch(FrameT* a,const float* gate,const U* kvtable,int n,Stream s){
+    if(refusal_flag())engram_update<FrameT,true><<<dim3(4,n),256,0,s>>>(a,gate,kvtable);
+    else engram_update<<<dim3(4,n),256,0,s>>>(a,gate,kvtable);
 }
 __device__ inline float load_router(float value){return value;}
 __device__ inline float load_router(U value){return widen(value);}
@@ -414,12 +465,15 @@ void route_kernel(const U* x,float* score,Selection* route,int n,const float* ro
 void select_experts(State* a,const Layer& l,const U* peer,Stream s,Post* mapped,int opt){
     if((opt&12)==12 && (opt&768)){
         switch((opt>>8)&3){
-        case 1:residual_norm<256><<<1,256,0,s>>>(a,peer,l.ffn.norm);break;
-        case 2:residual_norm<512><<<1,512,0,s>>>(a,peer,l.ffn.norm);break;
-        case 3:residual_norm<1024><<<1,1024,0,s>>>(a,peer,l.ffn.norm);break;
+        case 1:if(refusal_flag())residual_norm<256,true><<<1,256,0,s>>>(a,peer,l.ffn.norm);
+                else residual_norm<256><<<1,256,0,s>>>(a,peer,l.ffn.norm);break;
+        case 2:if(refusal_flag())residual_norm<512,true><<<1,512,0,s>>>(a,peer,l.ffn.norm);
+                else residual_norm<512><<<1,512,0,s>>>(a,peer,l.ffn.norm);break;
+        case 3:if(refusal_flag())residual_norm<1024,true><<<1,1024,0,s>>>(a,peer,l.ffn.norm);
+                else residual_norm<1024><<<1,1024,0,s>>>(a,peer,l.ffn.norm);break;
         }
     }else{
-        residual<<<20,256,0,s>>>(a,peer,a->a);
+        residual_launch(a,peer,a->a,1,s);
         connect(a,l.ffn,a->work.x,s,opt);
     }
     route_kernel(a->work.x,a->score,&a->work.route,1,l.router,l.correction,mapped,opt,s,l.router_bf,l.router_mode);
@@ -474,7 +528,7 @@ __global__ void gather(State* a,int mapping,const U* cold){
     gather_body(a,mapping,cold);
 }
 void combine(State* a,int mapping,Stream s,const U* mapped){gather<<<20,256,0,s>>>(a,mapping,mapped?mapped:a->all[0]);}
-void finish_experts(State* a,const U* peer,Stream s){residual<<<20,256,0,s>>>(a,peer,a->ffn);}
+void finish_experts(State* a,const U* peer,Stream s,bool main){residual_launch(a,peer,a->ffn,1,s,main);}
 void head(State* a,const float* weight,Quant w,Stream s){
     collapse<<<20,256,0,s>>>(a,a->x);
     rms<5120><<<1,256,0,s>>>(a->x,weight);

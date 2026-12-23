@@ -108,8 +108,13 @@ template<bool ffn> __global__ void join_rows(State* a,const State* b){
     a+=blockIdx.y;b+=blockIdx.y;
     ds::residual_body(a,ffn?b->ffn:b->a,ffn?a->ffn:a->a);
 }
-void join(State* a,const State* b,int n,Stream s){
-    join_rows<true><<<dim3(20,n),256,0,s>>>(a,b);
+template<bool ffn> __global__ __launch_bounds__(1024) void join_rows_ref(State* a,const State* b){
+    a+=blockIdx.y;b+=blockIdx.y;
+    ds::residual_ref_body(a,ffn?b->ffn:b->a,ffn?a->ffn:a->a);
+}
+void join(State* a,const State* b,int n,Stream s,bool main){
+    if(main && ds::refusal_enabled())join_rows_ref<true><<<dim3(1,n),1024,0,s>>>(a,b);
+    else join_rows<true><<<dim3(20,n),256,0,s>>>(a,b);
 }
 __global__ void normalize_router(State* a,const float* norm){
     a+=blockIdx.x;
@@ -158,6 +163,30 @@ __global__ void fold_router(State* a,const State* other) {
     a->work.x[k]=narrow(sum);
 }
 
+// Refusal variant of fold_router: one 1024-lane workgroup per row.
+__global__ __launch_bounds__(1024) void fold_router_ref(State* a,const State* other){
+    a+=blockIdx.y; other+=blockIdx.y;
+    const U *p=a->a,*q=other->a;
+    float d=0;
+    for(int k=threadIdx.x;k<5120;k+=1024)d+=ds::refusal_r[k]*widen(narrow(widen(p[k])+widen(q[k])));
+    d=ds::total<1024>(d)*ds::refusal_s;
+    for(int k=threadIdx.x;k<5120;k+=1024){
+        float y=widen(narrow(widen(p[k])+widen(q[k])))-d*ds::refusal_r[k];
+        float h[4],sum=0;
+        #pragma unroll
+        for(int i=0;i<4;i++)h[i]=widen(a->h[i][k]);
+        #pragma unroll
+        for(int j=0;j<4;j++){
+            float v=0;
+            #pragma unroll
+            for(int i=0;i<4;i++)v+=a->comb[i*4+j]*h[i];
+            auto u=narrow(v+a->post[j]*y);
+            a->h[j][k]=u;
+            sum+=a->pre[j]*widen(u);
+        }
+        a->work.x[k]=narrow(sum);
+    }
+}
 // Keep the original 256-lane reduction tree. Publish the inputs here
 // so the host writes can overlap scoring. The route completion event
 // still guards all host reads of the mapped Post.
@@ -231,14 +260,16 @@ __global__ void parallel_choices(State* a,const float* bias,ds::Post* post){
 void route(State* a,const State* b,int n,const ds::Layer& l,ds::Post* post,int opt,Stream s){
     if((opt&12)!=12 || n>6)throw std::runtime_error("grouped routing configuration");
     if(post && (opt&1) && l.router_mode==3 && n>=2 && n<=4){
-        fold_router<<<dim3(40,n),128,0,s>>>(a,b);
+        if(ds::refusal_enabled())fold_router_ref<<<dim3(1,n),1024,0,s>>>(a,b);
+        else fold_router<<<dim3(40,n),128,0,s>>>(a,b);
         publish_inputs<<<n,256,0,s>>>(a,l.ffn.norm,post);
         if(n==3)router_fixed<3,20,1><<<384,32,0,s>>>(a,l.router_bf);
         else fixed_router<16>(a,l.router_bf,n,s);
         parallel_choices<<<n,384,0,s>>>(a,l.correction,post);
         return;
     }
-    join_rows<false><<<dim3(20,n),256,0,s>>>(a,b);
+    if(ds::refusal_enabled())join_rows_ref<false><<<dim3(1,n),1024,0,s>>>(a,b);
+    else join_rows<false><<<dim3(20,n),256,0,s>>>(a,b);
     normalize_router<<<n,256,0,s>>>(a,l.ffn.norm);
     // Mode 3 is the losslessly packed BF16 scoring matrix. Keep the
     // original order and unroll independent rows and 16 input steps.

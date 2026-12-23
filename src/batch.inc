@@ -195,7 +195,7 @@ static void compressed_batch(Prompt p,const Layer& l,int ratio,Stream s){
 void prompt_attention(Prompt p,const Layer& l,Stream s){
     if(l.gate){
         prompt_dense(l.ngram,p.x,p.scratch,p.weights,p.n,s);
-        engram_update<<<dim3(4,p.n),256,0,s>>>(p.f,l.gate,p.scratch);
+        engram_launch(p.f,l.gate,p.scratch,p.n,s);
     }
     connect_batch(p,l.attn,s);
     prompt_panels(p,l.qa,p.x,p.low,s);
@@ -232,13 +232,13 @@ __global__ void choose_image(Prompt p,const float* text,const float* vision,cons
     choose_body<true>(p.score+t*384,p.route+t,mask[t]?vision:text,p.x,nullptr);
 }
 void vision_route(Prompt p,const Layer& l,Stream s,const float* bias,const B* mask){
-    residual<<<dim3(20,p.n),256,0,s>>>(p.f,p.peer,p.partial);
+    residual_launch(p.f,p.peer,p.partial,p.n,s);
     connect_batch(p,l.ffn,s);
     launch_router<8,4>(p,l,s);
     choose_image<<<p.n,384,0,s>>>(p,l.correction,bias,mask);
 }
 void prompt_route(Prompt p,const Layer& l,Stream s){
-    residual<<<dim3(20,p.n),256,0,s>>>(p.f,p.peer,p.partial);
+    residual_launch(p.f,p.peer,p.partial,p.n,s);
     connect_batch(p,l.ffn,s);
     if(l.router_bf && (p.mode&4)){
         launch_router<8,4>(p,l,s);

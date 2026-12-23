@@ -69,7 +69,9 @@ void pre_attention(State*,const Layer&,int position,Stream,int mode=0,int opt=0,
 void select_experts(State*,const Layer&,const U* peer,Stream,Post* mapped=nullptr,int opt=0);
 void route_kernel(const U*,float*,Selection*,int,const float*,const float*,Post*,int,Stream,const U* compact=nullptr,int kind=0);
 void shared_expert(State*,const Layer&,const float* silu,Stream,int opt=0);
-void finish_experts(State*,const U* peer,Stream);
+void finish_experts(State*,const U* peer,Stream,bool main=true);
+void set_refusal(const float*,float);
+bool refusal_enabled();
 void combine(State*,int mapping,Stream,const U* mapped=nullptr);
 void head(State*,const float*,Quant,Stream);
 void linear(Quant,const U*,U*,Stream);

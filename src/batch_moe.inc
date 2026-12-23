@@ -38,7 +38,7 @@ __global__ void accumulate_prompt(Prompt p){
     p.partial[t*5120+i]=narrow(widen(narrow(sum))+widen(p.partial[t*5120+i]));
 }
 void prompt_sum(Prompt p,Stream s){accumulate_prompt<<<dim3(20,p.n),256,0,s>>>(p);}
-void prompt_finish(Prompt p,Stream s){residual<<<dim3(20,p.n),256,0,s>>>(p.f,p.peer,p.partial);}
+void prompt_finish(Prompt p,Stream s){residual_launch(p.f,p.peer,p.partial,p.n,s);}
 __global__ void copy_last(const Frame* f,State* a){
     int i=blockIdx.x*256+threadIdx.x;
     for(int j=0;j<4;j++)a->h[j][i]=f->h[j][i];

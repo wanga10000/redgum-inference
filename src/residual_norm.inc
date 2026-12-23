@@ -1,15 +1,21 @@
 // Join the two attention partials, update all four residual streams
 // and form the normalized router input in one workgroup. Preserve the
 // 256-lane reduction tree and both intermediate BF16 rounding points.
-template<int T> __global__ __launch_bounds__(T) void residual_norm(
+template<int T,bool R=false> __global__ __launch_bounds__(T) void residual_norm(
     State* a,const U* peer,const float* norm){
     static_assert(T==256 || T==512 || T==1024);
     __shared__ U local[5120];
     __shared__ float partial[8];
     int t=threadIdx.x;
+    float rd=0;
+    if constexpr(R){
+        for(int k=t;k<5120;k+=T)rd+=refusal_r[k]*widen(narrow(widen(a->a[k])+widen(peer[k])));
+        rd=total<T>(rd)*refusal_s;
+    }
     #pragma unroll 1
     for(int k=t;k<5120;k+=T){
         float y=widen(narrow(widen(a->a[k])+widen(peer[k])));
+        if constexpr(R)y-=rd*refusal_r[k];
         float h[4];
         #pragma unroll
         for(int i=0;i<4;i++)h[i]=widen(a->h[i][k]);

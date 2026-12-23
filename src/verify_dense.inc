@@ -385,7 +385,7 @@ void first(State* a,int n,const ds::Layer& l,Stream s,bool ready){
         if(!ready && fused)link_trial(a,n,2,l,3,s);
         for(int t=0;t<n;t++){
             if(!ready && !fused)ds::linear(l.ngram,a[t].ngram,a[t].kvtable,s);
-            ds::engram_update<<<4,256,0,s>>>(a+t,l.gate,a[t].kvtable);
+            ds::engram_launch(a+t,l.gate,a[t].kvtable,1,s);
         }
     }
     prepare_head<<<n,256,0,s>>>(a,l.attn.norm);
