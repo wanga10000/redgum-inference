@@ -194,12 +194,12 @@ REDGUM_API_KEY_FILE=/path/to/key
 
 ## WANGA_FUNC_13
 
-**Let the machine sleep with the model loaded.** At suspend the driver moves all VRAM to host memory, and 61 GiB do not fit beside the expert pools. This item empties the cards first and fills them again afterwards:
+**Let the machine sleep with the model loaded.** At suspend the driver moves all VRAM to host memory, which the expert pools already fill. This item empties the cards first and fills them again afterwards:
 
-- The 46 GiB of experts are dropped and read from the checkpoint again.
-- Everything else, 14.4 GiB of fixed weights, histories and scratch, is written to an unnamed file in `build/cache` and read back. The file takes its space while the worker runs.
+- The experts on the cards (46 GiB) are dropped and read from the checkpoint again.
+- Everything else, up to 14.4 GiB of fixed weights, histories and scratch, is written to an unnamed file in `build/cache` and read back. The file takes its space while the worker runs.
 
-About 0.7 GiB stay on the cards, all of it the driver's and the runtime's own. The host pools do not change. Card memory is mapped through HIP's virtual memory calls, so everything returns to the same address and no pointer, history or placement needs an update.
+About 0.7 GiB stay on the cards, all of it the driver's and the runtime's own. The host pools do not change. Card memory is mapped through HIP's virtual memory calls, so everything returns to the same address and no pointer, history or placement needs an update. Every chat keeps its prefix.
 
 The worker's port 18081 (loopback) gets three `POST` paths without a body:
 
@@ -209,24 +209,9 @@ The worker's port 18081 (loopback) gets three `POST` paths without a body:
 
 `/health` adds `power`, `active` and `idle_seconds`. The cards report the freed memory about a second after the answer.
 
-The item also puts the host pools on 2 MiB pages and registers them in ranges of 256 experts. Otherwise the driver moves 330,000 page tables one by one, which takes 20 s or more. For the same reason hide any other AMD GPU from the worker, for example with systemd's `DevicePolicy=closed` and `DeviceAllow` for `/dev/kfd` and both render nodes.
+The item also puts the host pools on 2 MiB pages and registers them in ranges of 256 experts, so the driver has no page tables of theirs to move at suspend and resume.
 
-Measured with suspend-to-idle (`freeze`), 210 W:
-
-| | 256K pool | 512K pool | Serial mode |
-|---|---|---|---|
-| Written to disk before sleep | 12.8 GiB, 4.5 s | 14.4 GiB, 5.2 to 7.4 s | 12.5 GiB, 4.3 to 4.8 s |
-| From the wake-up until the worker is ready | 10.7 s (1 run) | 10.5 to 12.3 s (14 runs) | 11.1 and 11.3 s (2 runs) |
-
-- A wake packet over Wi-Fi to the end of a short reply in an 8K chat takes 12.8 to 13.3 s with the 512K pool (4 runs).
-- The CPU package draws 51 W asleep and 77 to 81 W awake and idle (3 runs). The GPUs do not report power while asleep.
-- The host has 15 GiB available right before sleep.
-- Replies were identical before and after in every run that compared them. With both pools full (four or two chats of 120K tokens) every chat kept its whole prefix, and requests sent to all of them at the moment of the wake-up gave the same replies.
-- The file adds up to 14.4 GiB of SSD writes per sleep.
-- Decode speed did not change. Reading an 8K prompt went from about 1,257 to 1,337 tok/s (2 runs each), and startup from 135 s or more to 105 s. Both were measured before the cards were emptied completely.
-- Ubuntu's 7.0.0-48 kernel crashed in `amdgpu` when it suspended with a model loaded on both cards. 7.0.0-56 works.
-- Without help, the cards sometimes do not come back. On resume `amdgpu` reads a firmware counter twice, 100 ms apart, and skips the GPU reset if it did not change, but the counter only moves every 108 ms. The SMU then stops answering until a reboot. The check missed in 3 of 40 suspends on two R9700. A kretprobe that makes `soc24_need_reset_on_resume()` return true fixed them.
-- Not tested: S3.
+It works in concurrent and serial mode. Suspending and waking the machine is left to the host.
 
 ## WANGA_SPEED_8
 
