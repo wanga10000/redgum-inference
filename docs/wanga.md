@@ -41,6 +41,7 @@ The numbers are the same as in the [v0.3.0 branch](https://github.com/wanga10000
 | [`FUNC_9`](#wanga_func_9) | CPU map for a Threadripper PRO 3995WX |
 | [`FUNC_10`](#wanga_func_10) | Continues thinking chats without a full read in every slot |
 | [`FUNC_11`](#wanga_func_11) | Uploads the vision weights faster |
+| [`FUNC_12`](#wanga_func_12) | Serves the local network with an API key |
 
 ## Speed comparison
 
@@ -153,3 +154,19 @@ REDGUM_REFUSAL_SCALE=1.0
 
 - Encoding a new 1280x720 image: 0.61 to 0.64 s before, 0.25 s after (3 images each). The kernel messages are gone.
 - The 0.9 GiB can no longer be dropped by the kernel when memory gets tight.
+
+## WANGA_FUNC_12
+
+**Serve the local network with an API key.** The adapter only listens on loopback and has no authentication, so another computer needs a tunnel. With this item it also accepts clients from one network, and they must send a key.
+
+```ini
+WANGA_FUNC_12=1
+REDGUM_LAN_NET=192.168.1.0/24
+REDGUM_API_KEY_FILE=/path/to/key
+```
+
+- The key is sent as `Authorization: Bearer` or `x-api-key`. A missing or wrong key gets HTTP 401. Connections from any other network are dropped.
+- Clients on the same machine work as before, without a key. Requests with an `Origin` header are still refused.
+- The key file is read for every request, so a new key needs no restart. The adapter does not start without a network and a key.
+- Traffic is plain HTTP. Use it only on a network you trust. The worker's port 18081 stays on loopback.
+- It only changes the adapter, so the worker does not list it at startup.

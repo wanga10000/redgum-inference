@@ -1,5 +1,5 @@
 """Redgum loopback adapter for Chat Completions, Responses and Messages. Never executes tools."""
-import http.client, ipaddress, json, os, re, secrets, threading, time
+import hmac, http.client, ipaddress, json, os, re, secrets, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from jinja2.exceptions import TemplateError
@@ -13,6 +13,9 @@ from wanga import enabled
 HOST='127.0.0.1'
 LAN=ipaddress.ip_network('127.0.0.1/32')
 PORT=18082
+# WANGA_FUNC_12: also serve one other network. Its clients must send the key in KEY_FILE.
+SHARED=ipaddress.ip_network(os.environ['REDGUM_LAN_NET']) if enabled(12) and os.getenv('REDGUM_LAN_NET') else None
+KEY_FILE=os.getenv('REDGUM_API_KEY_FILE','')
 FOLDER=Path(os.environ['REDGUM_TOKENIZER'])
 FMT=serve.Formatter(FOLDER)
 START='<｜DSML｜ calls>'
@@ -21,6 +24,14 @@ INVOKE=re.compile(r'<｜DSML｜ invoke name="([^"]+)">\s*(.*?)</｜DSML｜ invok
 PARAM=re.compile(r'<｜DSML｜ parameter name="([^"]+)" string="(true|false)">(.*?)</｜DSML｜ parameter>',re.S)
 LIMIT=24*1024*1024
 BUSY=threading.BoundedSemaphore(4)
+
+def key_matches(headers):
+    """Read the file each time, so a new key needs no restart. No readable key means no access."""
+    try:key=Path(KEY_FILE).read_bytes().strip()
+    except OSError:return False
+    kind,_,token=headers.get('Authorization','').partition(' ')
+    given=token.strip() if kind.lower()=='bearer' else headers.get('x-api-key','')
+    return bool(key) and hmac.compare_digest(given.encode('latin-1','replace'),key)
 
 def parse_block(text,names):
     if not text.startswith(START) or not text.rstrip().endswith(END):return []
@@ -170,10 +181,24 @@ class Chat(BaseHTTPRequestHandler):
         body=dict(error=dict(message=msg,type="invalid_request_error"))
         if self.path in (protocols.MESSAGES,protocols.COUNT):body["type"]="error"
         self.reply(status,body)
+    def local(self):
+        return SHARED is None or ipaddress.ip_address(self.client_address[0]) in LAN
     def allowed(self):
-        return self.headers.get('Host','').split(':')[0]==HOST and not self.headers.get('Origin')
+        if self.headers.get('Origin'):return False
+        if not self.local():return key_matches(self.headers)
+        return self.headers.get('Host','').split(':')[0]==HOST
+    def refuse(self):
+        if self.local() or self.headers.get('Origin'):return self.error(403,'Local clients only')
+        # Take the body first: closing with unread data can reset the connection before the client has the reply
+        size=self.headers.get('Content-Length','')
+        left=min(int(size),LIMIT) if size.isdecimal() else 0
+        while left>0:
+            part=self.rfile.read(min(left,65536))
+            if not part:break
+            left-=len(part)
+        self.error(401,'Missing or wrong API key')
     def do_GET(self):
-        if not self.allowed():return self.error(403,'Local clients only')
+        if not self.allowed():return self.refuse()
         if self.path not in ('/health','/v1/models','/v1/models/'+serve.NAME):return self.error(404,'Unknown path')
         conn=http.client.HTTPConnection('127.0.0.1',18081,timeout=5)
         try:
@@ -185,7 +210,7 @@ class Chat(BaseHTTPRequestHandler):
         finally:conn.close()
     def do_POST(self):
         self.path=self.path.partition("?")[0]
-        if not self.allowed():return self.error(403,'Local clients only')
+        if not self.allowed():return self.refuse()
         if self.path not in (protocols.CHAT,protocols.RESPONSES,protocols.MESSAGES,protocols.COUNT):
             return self.error(404,'Unknown path')
         if not BUSY.acquire(False):return self.error(429,'Server busy')
@@ -324,9 +349,13 @@ class Chat(BaseHTTPRequestHandler):
 
 class LocalNet(ThreadingHTTPServer):
     def verify_request(self,request,client_address):
-        return ipaddress.ip_address(client_address[0]) in LAN
+        address=ipaddress.ip_address(client_address[0])
+        return address in LAN or SHARED is not None and address in SHARED
 
 if __name__=='__main__':
-    with LocalNet((HOST,PORT),Chat) as server:
+    if enabled(12) and not (SHARED and KEY_FILE and Path(KEY_FILE).read_bytes().strip()):
+        raise SystemExit('WANGA_FUNC_12 needs REDGUM_LAN_NET and a key in REDGUM_API_KEY_FILE')
+    with LocalNet(('0.0.0.0' if SHARED else HOST,PORT),Chat) as server:
         print('Redgum coding assistant endpoint',HOST,PORT,flush=True)
+        if SHARED:print('Also serving',SHARED,'with an API key',flush=True)
         server.serve_forever()
