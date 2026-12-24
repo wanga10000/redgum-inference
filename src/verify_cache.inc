@@ -167,9 +167,18 @@ namespace verify {
 // WANGA_SPEED_8: score only the chosen blocks. Reuses blocks[] and keep[].
 static_assert(flash256::mask_words>=2048 && flash256::capacity/8>=16384);
 constexpr int compact_from=32768;
-__global__ void compact_blocks(Index* ix,int start){
+// WANGA_SPEED_10: the best 512 positions of layer 20 are all in the blocks it
+// has just chosen, because at most 511 blocks and the last one rank before
+// theirs. Collect the scores of those blocks for compact_rows.
+template<bool scores> __global__ void compact_blocks(Index* ix,int start){
     Index& row=ix[blockIdx.x];
-    ds::select_body<false>(row.blocks,(start+blockIdx.x+8)/8,2048,row.keep);
+    int n=start+blockIdx.x+1;
+    ds::select_body<false>(row.blocks,(n+7)/8,2048,row.keep);
+    if constexpr(scores){
+        __syncthreads();
+        int count=ds::compact_count(row.keep,n);
+        for(int i=threadIdx.x;i<count;i+=256)row.blocks[i]=row.scores[ds::compact_pos(row.keep,i)];
+    }
 }
 __global__ void compact_rows(Index* ix,int start){
     Index& row=ix[blockIdx.x];
@@ -262,7 +271,12 @@ void index_rows(State* a,Index* ix,int start,int n,int ratio,const ds::Layer& l,
     ds::score_matrix<true><<<dim3((len+127)/128,n),128,0,s>>>(p,l.keys,0,ratio,l.index);
     if(l.index==20 && len>16384){
         peak_scores<<<dim3((len+2047)/2048,n),256,0,s>>>(ix,start);
-        if(compact)compact_blocks<<<n,256,0,s>>>(ix,start);
+        if(compact && wanga::speed(10)){
+            compact_blocks<true><<<n,256,0,s>>>(ix,start);
+            compact_rows<<<n,256,0,s>>>(ix,start);
+            return;
+        }
+        if(compact)compact_blocks<false><<<n,256,0,s>>>(ix,start);
         else if((len+7)/8<=6144)short_rows<true><<<n,256,0,s>>>(ix,start,ratio);
         else select_rows<true><<<n,256,0,s>>>(ix,start,ratio);
     }

@@ -45,6 +45,7 @@ The numbers are the same as in the [v0.3.0 branch](https://github.com/wanga10000
 | [`FUNC_13`](#wanga_func_13) | Lets the machine sleep with the model loaded |
 | [`SPEED_8`](#wanga_speed_8) | Decodes faster in long contexts |
 | [`SPEED_9`](#wanga_speed_9) | Reads less when several clients chat at once |
+| [`SPEED_10`](#wanga_speed_10) | Selects faster in layer 20 of long contexts |
 
 ## Speed comparison
 
@@ -252,3 +253,15 @@ Four clients with 5 turns each, 512K pool. Every turn adds up to 4,500 character
 
 - The runs use 3 sets of prompts. Clients arrive at slightly different times, so single runs differ a lot.
 - One cost: with the pool almost full, a request can have to wait where it would have fitted without the gaps. In a simulation of 6,000 random groups of four new chats this happened to 15 groups with the 512K pool and 231 with 256K.
+
+## WANGA_SPEED_10
+
+**Select faster in layer 20 of long contexts.** Layer 20 chooses 2,048 blocks and then the best 512 positions out of all positions. Those 512 are always inside the chosen blocks, so this item looks only there. It needs `SPEED_8` and starts at the same length.
+
+| One client, 512 tokens, mean of 5 seeds | Change in decode speed |
+|---|---|
+| 100K | +0.7% (-1.0 to +2.6) |
+| 180K | +3.0% (+0.9 to +5.3) |
+| 240K | +1.6% (-1.1 to +3.5) |
+
+- The method is the one described in [Long contexts](#long-contexts), with the 512K pool and `SPEED_8` on in both cases. The text was identical in all 15 pairs.

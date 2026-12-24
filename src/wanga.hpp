@@ -9,7 +9,7 @@
 namespace wanga {
 // Numbers follow the v0.3.0 branch. Missing ones are not part of this branch.
 inline constexpr int funcs[]={4,6,7,8,9,10,11,13};
-inline constexpr int speeds[]={8,9};
+inline constexpr int speeds[]={8,9,10};
 struct Config {
     bool func[16]{},speed[16]{};
     static bool read(const std::string& key){
