@@ -78,8 +78,11 @@ struct Pool {
     ~Pool(){if(base)munmap(base,length);}
     void allocate(int rank,size_t n,bool small=false){
         length=n;
-        auto p=mmap(nullptr,n,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
-        require(p!=MAP_FAILED,"expert pool mmap");base=(u8*)p;
+        // WANGA_FUNC_13 starts the pool on a 2 MiB page. The slack is never touched.
+        const size_t slack=wanga::func(13)?(2ull<<20)-4096:0;
+        auto p=mmap(nullptr,n+slack,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+        require(p!=MAP_FAILED,"expert pool mmap");
+        p=base=(u8*)((uintptr_t(p)+slack)&~uintptr_t(slack));
         unsigned long nodes=3ul<<(2*rank);
         // One NUMA node holds everything with WANGA_FUNC_9.
         if(!wanga::func(9))require(!syscall(SYS_mbind,p,n,MPOL_INTERLEAVE,&nodes,5ul,0ul),"expert pool mbind");

@@ -36,8 +36,13 @@ def hardware(launch):
         need(cpus.is_file() and cpus.read_text().strip() == f'{start}-{start+11},{start+48}-{start+59}',
              f'NUMA node {index} differs from the reference placement. See docs/hardware.md')
     need(os.access('/dev/kfd', os.R_OK | os.W_OK), 'Check ROCm device permissions')
-    agents = Path('/sys/class/kfd/kfd/topology/nodes').glob('*/properties')
-    need(sum('gfx_target_version 120001' in p.read_text().splitlines() for p in agents) == 2,
+    agents = 0
+    for properties in Path('/sys/class/kfd/kfd/topology/nodes').glob('*/properties'):
+        try:
+            agents += 'gfx_target_version 120001' in properties.read_text().splitlines()
+        except PermissionError:
+            pass  # A GPU hidden by the service's device policy.
+    need(agents == 2,
          'Expected two gfx1201 GPUs in the KFD topology')
     cards = [p.parent for p in Path('/sys/class/drm').glob('card[0-9]*/device/mem_info_vram_total')
              if int(p.read_text()) >= 31*GIB and (p.parent/'vendor').read_text().strip() == '0x1002']

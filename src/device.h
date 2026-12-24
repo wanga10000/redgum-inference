@@ -6,7 +6,7 @@ struct Batch {
     int count;
 };
 extern "C" {
-GpuTeam* create_team(int device,int capacity,float* lut);
+GpuTeam* create_team(int device,int capacity,float* lut,uint8_t* weights);
 void upload_expert(GpuTeam*,int slot,const uint8_t* weights);
 void submit_experts(GpuTeam*,const int* slots,int n,const uint16_t* input,int variant);
 void collect_experts(GpuTeam*,uint16_t* act,uint16_t* output);

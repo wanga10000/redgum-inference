@@ -3,8 +3,10 @@
 #include "bf16_head.hpp"
 #include "device.h"
 #include "trunk.h"
+#include "wanga.hpp"
 #include <memory>
 #include <atomic>
+#include <mutex>
 #include <cstdio>
 #include <string_view>
 
@@ -24,22 +26,73 @@ struct Arena {
     ds::Stream stream{};
     std::vector<void*> device,host;
     size_t bytes=0;
+    inline static std::mutex guard;
+    inline static std::vector<Arena*> all;
     Arena(int r):card(r){
+        {std::lock_guard hold(guard);all.push_back(this);}
         select();
         HIP_OK(hipStreamCreateWithFlags(&stream,hipStreamNonBlocking));
     }
     Arena(const Arena&)=delete;
     void select()const{HIP_OK(hipSetDevice(card));}
     ~Arena(){
+        {std::lock_guard hold(guard);std::erase(all,this);}
         if(hipSetDevice(card)!=hipSuccess)return;
         (void)hipStreamSynchronize(stream);
         for(auto p:device)(void)hipFree(p);
+        for(auto& x:ranges){
+            if(x.memory){(void)hipMemUnmap(x.base,x.size);(void)hipMemRelease(x.memory);}
+            (void)hipMemAddressFree(x.base,x.size);
+        }
         for(auto p:host)(void)hipHostFree(p);
         (void)hipStreamDestroy(stream);
     }
-    template<class T>T* allocate(size_t count){
-        void* q=nullptr;HIP_OK(hipMalloc(&q,count*sizeof(T)));
-        device.push_back(q);bytes+=count*sizeof(T);return (T*)q;
+    // With WANGA_FUNC_13 all memory comes from ranges that can leave the card
+    // and return to the same address, so pointers stay valid. Only expert
+    // slots ask for memory that comes back empty.
+    template<class T>T* allocate(size_t count,bool keep=true){
+        void* q=nullptr;
+        if(wanga::func(13))q=carve(count*sizeof(T),keep);
+        else{HIP_OK(hipMalloc(&q,count*sizeof(T)));device.push_back(q);}
+        bytes+=count*sizeof(T);return (T*)q;
+    }
+    static constexpr size_t page=2ull<<20;
+    struct Range{
+        u8* base;size_t size,used;bool keep;
+        hipMemGenericAllocationHandle_t memory=nullptr;
+    };
+    std::vector<Range> ranges;
+    void attach(Range& x){
+        select();
+        hipMemAllocationProp kind{};
+        kind.type=hipMemAllocationTypePinned;
+        kind.location={hipMemLocationTypeDevice,card};
+        HIP_OK(hipMemCreate(&x.memory,x.size,&kind,0));
+        HIP_OK(hipMemMap(x.base,x.size,0,x.memory,0));
+        int cards=0;HIP_OK(hipGetDeviceCount(&cards));
+        for(int i=0;i<cards;i++){
+            hipMemAccessDesc access{{hipMemLocationTypeDevice,i},hipMemAccessFlagsProtReadWrite};
+            HIP_OK(hipMemSetAccess(x.base,x.size,&access,1));
+        }
+    }
+    void detach(Range& x){
+        select();
+        HIP_OK(hipMemUnmap(x.base,x.size));
+        HIP_OK(hipMemRelease(x.memory));
+        x.memory=nullptr;
+    }
+    void* carve(size_t n,bool keep){
+        n=(n+4095)&~size_t(4095);
+        for(auto& x:ranges)if(x.keep==keep && n<=x.size-x.used){
+            x.used+=n;return x.base+x.used-n;
+        }
+        // Small arenas stay small, large ones grow by 32 MiB.
+        const size_t size=std::max((n+page-1)/page*page,page<<std::min<size_t>(ranges.size(),4));
+        void* base=nullptr;
+        HIP_OK(hipMemAddressReserve(&base,size,0,nullptr,0));
+        ranges.push_back({static_cast<u8*>(base),size,n,keep});
+        attach(ranges.back());
+        return base;
     }
     template<class T>T* pinned(size_t count){
         void* q=nullptr;HIP_OK(hipHostMalloc(&q,count*sizeof(T),hipHostMallocPortable));
@@ -357,7 +410,8 @@ struct Card: Arena {
         HIP_OK(hipMemGetInfo(&available,&total));
         fprintf(stderr,"rank %d static %.2f GiB, %.2f GiB free, slots %d\n",card,bytes/1073741824.,available/1073741824.,capacity);
         require(available>size_t(capacity)*mx::Active::unit+(512ull<<20),"VRAM margin");
-        hot.reset(create_team(card,capacity,lut.data()));
+        auto slots=allocate<u8>(size_t(capacity)*mx::Active::unit,false);
+        hot.reset(create_team(card,capacity,lut.data(),slots));
     }
     void start(const Vector& x){
         select();std::copy(x.begin(),x.end(),input);

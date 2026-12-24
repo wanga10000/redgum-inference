@@ -97,6 +97,10 @@ class Worker:
             from scheduler import Scheduler
             capacity=MAX_CTX*(2 if os.environ.get("REDGUM_DOUBLE_HISTORY")=="1" else 1)
             self.scheduler=Scheduler(self.proc,self.reader,capacity)
+        self.parking=None
+        if enabled(13):
+            from serial_power import SerialPower
+            self.parking=self.scheduler or SerialPower(self.lock,self.proc.stdin,self.reader)
 
     def close(self):
         if self.scheduler:
@@ -123,7 +127,7 @@ class Worker:
         if self.scheduler:
             return self.scheduler.generate(request,emit,reuse,images,pulse)
         ids,limit,temp,p,seed=request
-        with self.lock:
+        with self.parking.request() if self.parking else self.lock:
             if not reuse:print('clear_prefix',file=self.proc.stdin)
             meta=[len(images)] if images else []
             for pos,image in images:meta.extend((pos,image.h,image.w,image.digest))
@@ -165,11 +169,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path=='/health':
             ok=self.server.worker.proc.poll() is None
-            return self.respond({'status':'ok' if ok else 'down'},200 if ok else 503)
+            state=self.server.worker.parking.status() if self.server.worker.parking else {}
+            return self.respond({'status':'ok' if ok else 'down',**state},200 if ok else 503)
         if self.path=='/v1/models':
             return self.respond({'object':'list','data':[{'id':NAME,'object':'model','owned_by':'local','max_model_len':MAX_CTX,'multimodal':self.server.worker.vision,'created':self.server.created}]})
         self.respond({'error':{'message':'Unknown endpoint'}},404)
+    def set_power(self,target,hold=False):
+        from scheduler import Busy
+        try:
+            self.server.worker.parking.set_power(target,hold)
+        except RuntimeError as e:
+            return self.respond({'error':{'message':str(e),'type':'server_error'}},409 if isinstance(e,Busy) else 503)
+        self.respond(self.server.worker.parking.status())
     def do_POST(self):
+        # Loopback only, like this whole port. The adapter does not forward it.
+        power={'/power/park':('parked',),'/power/hold':('parked',True),'/power/unpark':('ready',)}.get(self.path)
+        if power and self.server.worker.parking:return self.set_power(*power)
         chat=self.path=='/v1/chat/completions'
         if not chat and self.path!='/v1/completions':
             return self.respond({'error':{'message':'Unknown endpoint'}},404)

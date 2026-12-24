@@ -5,10 +5,10 @@
 #include <memory>
 
 namespace flash::reference {
-template<class F> void parallel(int n,F fn){
-    int nt=std::min(8,n);
+template<class F> void parallel(int n,F fn,int limit=8){
+    int nt=std::min(limit,n);
     std::vector<std::jthread> threads;
-    std::exception_ptr failures[8]{};
+    std::vector<std::exception_ptr> failures(nt);
     for(int t=0;t<nt;t++)threads.emplace_back([&,t]{
         try{for(int i=n*t/nt;i<n*(t+1)/nt;i++)fn(i);}
         catch(...){failures[t]=std::current_exception();}

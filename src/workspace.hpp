@@ -26,6 +26,8 @@ struct Workspace {
     // All prompt layouts borrow a prefix of the same immutable draft
     // expert region. A later, smaller chunk cannot shrink this watermark.
     size_t deferred=0;
+    // The draft experts were loaded again, so nothing is left to restore.
+    void end_loan(){saved=false;deferred=0;}
     void defer(){
         require(saved && draft && tail==draft,"only draft workspace can be deferred");
         deferred=std::max(deferred,extra);

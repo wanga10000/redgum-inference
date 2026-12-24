@@ -12,8 +12,14 @@ from wanga import enabled
 WIDTH = 4
 ALIGNMENT = 128
 KEEP = enabled(7)
+PARKING = enabled(13)
+HOLD_SECONDS = 90.
 GROWTH = 8192       # Room for the next turn of an idle chat, on top of its last reservation.
 HALF_LIFE = 300.    # Seconds until an idle chat counts half, once the pool is full.
+
+
+class Busy(RuntimeError):
+    """A request prevents or ends the parked state."""
 
 
 @dataclass(eq=False)
@@ -211,6 +217,10 @@ class Scheduler:
         self.wake = threading.Condition()
         self.shutdown = False
         self.failure = None
+        self.power = "ready"    # Also parking, parked or loading.
+        self.wanted = None
+        self.hold_until = 0.
+        self.last_active = time.monotonic()
         self.thread = threading.Thread(target=self._run, name="redgum-scheduler", daemon=True)
         self.thread.start()
 
@@ -250,7 +260,63 @@ class Scheduler:
         finally:
             job.cancel.set()
             with self.wake:
+                self.last_active = time.monotonic()
                 self.wake.notify_all()
+
+    # time.monotonic() stands still while the machine sleeps, so idle time
+    # and holds count only the time awake.
+    def status(self):
+        with self.wake:
+            active = len(self.waiting)+len(self.live)
+            idle = 0. if active else round(time.monotonic()-self.last_active, 1)
+            return {"power": self.power, "active": active, "idle_seconds": idle}
+
+    def set_power(self, target, hold=False):
+        """Reach "parked" or "ready". A held park queues new requests until
+        it is ended here, or for HOLD_SECONDS. Otherwise a request ends it."""
+        with self.wake:
+            if target == "parked" and (self.waiting or self.live):
+                raise Busy("worker has active requests")
+            self.hold_until = time.monotonic()+HOLD_SECONDS if hold else 0.
+            self.wanted = None if self.power == target else target
+            self.wake.notify_all()
+            self.wake.wait_for(lambda: self.shutdown or self.wanted != target)
+            if self.shutdown:
+                raise RuntimeError("worker unavailable") from self.failure
+            if self.power != target:
+                raise Busy("interrupted by another request")
+
+    def _serving(self):
+        """Carry out a power change. True once requests may run. Holds the lock."""
+        if self.power == "ready":
+            if self.wanted != "parked":
+                return True
+            if self.waiting or self.live:
+                self.wanted = None
+                self.wake.notify_all()
+                return True
+            command, self.power, goal = "park", "parking", "parked"
+        else:
+            self.waiting = deque(x for x in self.waiting if not x.cancel.is_set())
+            if self.wanted != "ready" and (not self.waiting or time.monotonic() < self.hold_until):
+                self.wake.wait(1.)
+                return False
+            command, self.power, goal = "unpark", "loading", "ready"
+        # Let clients queue up and read the status in the meantime.
+        self.wake.release()
+        try:
+            print(command, file=self.writer, flush=True)
+            answer = self._read()
+        finally:
+            self.wake.acquire()
+        if answer != [goal]:
+            raise RuntimeError("power state mismatch")
+        self.power = goal
+        self.last_active = time.monotonic()
+        if self.wanted == goal:
+            self.wanted = None
+        self.wake.notify_all()
+        return False
 
     def _run(self):
         try:
@@ -376,6 +442,8 @@ class Scheduler:
 
     def _select(self):
         while not self.shutdown:
+            if PARKING and not self._serving():
+                continue
             # FIFO admission prevents indefinite starvation of large jobs.
             while self.waiting:
                 job = self.waiting[0]

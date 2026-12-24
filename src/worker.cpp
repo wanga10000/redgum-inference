@@ -23,6 +23,7 @@
 #include <fstream>
 #include <iostream>
 #include "wanga.hpp"
+#include "parking.hpp"
 using namespace flash;
 using Clock=std::chrono::steady_clock;
 int sample_logits(const float* left,const float* right,int best,float temp,float top_p,std::mt19937_64& rng){
@@ -643,7 +644,30 @@ int main(int argc,char** argv)try{
     const bool sampled_spec=verifier && verifier->head &&
         (!std::getenv("REDGUM_SAMPLED_SPEC") || enabled_option("REDGUM_SAMPLED_SPEC"));
     const bool paired_drafts=streams && spark::paired_drafts_enabled();
+    std::unique_ptr<Parking> parking;
+    if(wanga::func(13)){
+        require(reuse && draft,"WANGA_FUNC_13 needs the release profile");
+        parking=std::make_unique<Parking>(run,source,*draft);
+    }
     while(std::getline(std::cin,line)){
+        if(parking && line=="park"){
+            require(!parking->parked && (!streams || std::none_of(std::begin(streams->jobs),std::end(streams->jobs),
+                [](auto& j){return j.active;})),"park while busy");
+            drain();
+            batch.discard_ahead();
+            source.transfers->commit();
+            parking->park();
+            fprintf(out,"parked\n");fflush(out);
+            continue;
+        }
+        if(parking && line=="unpark"){
+            require(parking->parked,"not parked");
+            parking->unpark();
+            for(auto& d:batch.part)d->arena->end_loan();
+            fprintf(out,"ready\n");fflush(out);
+            continue;
+        }
+        require(!parking || !parking->parked,"command while parked");
         if(line=="quality" && std::getenv("DS_EXTRA_CHECKS") && !after_suite){
             source.transfers->commit();
             boundary=source.record.size();

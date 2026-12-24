@@ -120,7 +120,7 @@ class Engine {
             l.cache=c.allocate<u16>((window+width)*512);
         }
         size_t dense=c.bytes-old;
-        slots[r]=c.allocate<u8>(stages*count*per_expert);
+        slots[r]=c.allocate<u8>(stages*count*per_expert,false);
         for(int i=0;i<stages;i++)d.l[i].weights=slots[r]+i*count*per_expert;
         printf("draft rank=%d dense_plus_scratch=%zu expert_bytes=%zu total=%.3f GiB\n",r,dense,
             stages*count*per_expert,(c.bytes-old)/double(GiB));

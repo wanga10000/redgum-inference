@@ -108,13 +108,12 @@ struct GpuTeam {
     ~GpuTeam(){
         if(hipSetDevice(id)!=hipSuccess)return;
         if(stream)(void)hipStreamSynchronize(stream);
-        if(weights)(void)hipFree(weights);
         if(x)(void)hipFree(x);
         if(lut)(void)hipFree(lut);
         if(stream)(void)hipStreamDestroy(stream);
     }
 };
-GpuTeam* create_team(int device,int capacity,float* lut){
+GpuTeam* create_team(int device,int capacity,float* lut,byte* weights){
     if(capacity<6 || capacity>4000)throw std::invalid_argument("capacity");
     GPU(hipSetDevice(device));
     hipDeviceProp_t props{};
@@ -123,7 +122,7 @@ GpuTeam* create_team(int device,int capacity,float* lut){
     auto p=new GpuTeam{device,capacity};
     try{
         GPU(hipStreamCreateWithFlags(&p->stream,hipStreamNonBlocking));
-        GPU(hipMalloc(&p->weights,size_t(capacity)*unit));
+        p->weights=weights;
         GPU(hipMalloc(&p->x,(D+6*F+6*D)*2));
         p->inner=p->x+D;p->out=p->inner+6*F;
         GPU(hipMalloc(&p->lut,65536*4));
