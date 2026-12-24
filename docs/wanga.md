@@ -46,6 +46,7 @@ The numbers are the same as in the [v0.3.0 branch](https://github.com/wanga10000
 | [`SPEED_8`](#wanga_speed_8) | Decodes faster in long contexts |
 | [`SPEED_9`](#wanga_speed_9) | Reads less when several clients chat at once |
 | [`SPEED_10`](#wanga_speed_10) | Selects faster in layer 20 of long contexts |
+| [`SPEED_11`](#wanga_speed_11) | Lends the second half of a 512K pool too |
 
 ## Speed comparison
 
@@ -60,9 +61,9 @@ All four ran on this machine with the same prompts. The two v0.4.0 bars come fro
 | 0.3.0 | v0.3.0 | CPU map for this machine only |
 | wanga-0.3.0 | [`wanga-patches-0.3.0`](https://github.com/wanga10000/redgum-inference/tree/wanga-patches-0.3.0) | the same CPU map and all 14 items |
 | 0.4.0 | v0.4.0 | `FUNC_9` only, the same CPU map |
-| wanga-0.4.0 | this branch | `FUNC_4`, `6`, `7`, `9`, `10`, `11`, `13` and `SPEED_8` |
+| wanga-0.4.0 | this branch | `FUNC_4`, `6`, `7`, `9`, `10`, `11`, `13` and `SPEED_8` to `SPEED_11` |
 
-- **Decode, 1 to 4 clients:** `tests/bench_concurrent.py` from this repository with `--check-reference`. Median of 3 runs, 512 greedy tokens per client. All replies matched the bundled v0.2.0 references. `SPEED_8` makes no difference here because the prompts are far below 32,768 tokens.
+- **Decode, 1 to 4 clients:** `tests/bench_concurrent.py` from this repository with `--check-reference`. Median of 3 runs, 512 greedy tokens per client. All replies matched the bundled v0.2.0 references. `SPEED_8` and `SPEED_10` are not active here because the prompts are far below 32,768 tokens.
 - **Decode, idle 34K chat:** 512 greedy tokens for a different short prompt while another chat stays cached. Median of 4.
 - **Whole request:** from sending the request to the end of a short answer, median of 3. The thinking chat is the median of its second and third turn.
 - **Back to 36K chat:** after a 7.5K chat. **Back to 37K chat:** after two side chats with the same system prompt.
@@ -71,15 +72,16 @@ All four ran on this machine with the same prompts. The two v0.4.0 bars come fro
 
 ### Long contexts
 
-![SPEED_8 does not change the decode speed at 24K. It adds 3 percent at 48K, 6 percent at 100K and 10 percent at 180K and 240K for one client, 8 percent for two clients and 4 percent for four.](wanga-v0.4.0-long.svg)
+![SPEED_8 to SPEED_11 do not change the decode speed at 24K. For one client they add 1 percent at 48K, 6 percent at 100K, 11 percent at 180K and 14 percent at 240K. They add 9 percent for two clients and 5 percent for four. Most of it comes from SPEED_8.](wanga-v0.4.0-long.svg)
 
-This branch with the same items as above. Only `SPEED_8` differs between the bars.
+This branch with the same `FUNC` items as above. Only `SPEED_8` to `SPEED_11` differ between the bars.
 
 - **Measured:** decode speed only. The whole prompt is already in the prefix cache, which was checked for every request. The rate is the one `tests/bench_concurrent.py` calls `group_decode`: all tokens after the first of each client, divided by the time from the first token to the end of the last reply. That script turns the cache off and would read each prompt again, so a small client with the same formula was used.
-- **Requests:** 512 tokens per client, thinking on, temperature 1, top-p 0.95. Median of 3 seeds. Both bars use the same prompts and seeds, and all 33 pairs of replies were identical.
+- **Requests:** 512 tokens per client, thinking on, temperature 1, top-p 0.95. Median of 3 seeds. All bars use the same prompts and seeds, and all 33 replies were identical across the bars.
 - **Prompts:** generated data followed by a question about it. One client reads an event log and writes TypeScript. The other clients get a scheduling problem, a Chinese story and an English report.
 - **Setup:** one server start per bar, 256K context pool, 210 W per card.
-- **24K** is below the start of `SPEED_8` and shows the noise between the two starts.
+- **24K** is below the start of `SPEED_8` and shows the noise between the starts. The same noise is in the other bars, so small differences between the second and the third bar mean little.
+- **`SPEED_9`** changes how much of a prompt is read again, which this chart does not show. See [its section](#wanga_speed_9).
 
 # Carried over from v0.3.0
 
@@ -248,10 +250,10 @@ Four clients with 5 turns each, 512K pool. Every turn adds up to 4,500 character
 |---|---|---|
 | Follow-ups read again from the start | 61 of 144 | 2 of 48 |
 | Prompt tokens read by the follow-ups, per run | 53,552 | 15,403 |
-| Median time to the first token | 26.8 s | 17.7 s |
+| Time to the first token of a follow-up, mean of the medians | 26.8 s | 17.7 s |
 | Whole run | 153 s (105 to 193) | 114 s (105 to 120) |
 
-- The runs use 3 sets of prompts. Clients arrive at slightly different times, so single runs differ a lot.
+- `SPEED_11` was on in 9 of the 12 runs. The runs use 3 sets of prompts. Clients arrive at slightly different times, so single runs differ a lot.
 - One cost: with the pool almost full, a request can have to wait where it would have fitted without the gaps. In a simulation of 6,000 random groups of four new chats this happened to 15 groups with the 512K pool and 231 with 256K.
 
 ## WANGA_SPEED_10
@@ -265,3 +267,10 @@ Four clients with 5 turns each, 512K pool. Every turn adds up to 4,500 character
 | 240K | +1.6% (-1.1 to +3.5) |
 
 - The method is the one described in [Long contexts](#long-contexts), with the 512K pool and `SPEED_8` on in both cases. The text was identical in all 15 pairs.
+
+## WANGA_SPEED_11
+
+**Lend the second half of a 512K pool too.** `FUNC_7` lends unused context space to hot experts, but only from the first 256K positions. This item covers the whole pool. It needs `FUNC_7` and does nothing with a 256K pool. With `SPEED_9` the chats spread further into the second half, so more of the first half can be in use.
+
+- Free slots per card with two 24K chats that reserve 64K each: 34 before, 125 after. Four 8K chats: 18 to 31 before, 60 to 63 after.
+- The gain is small. Two and four clients with 8K to 100K prompts decoded 0.5% faster on average (4 cases, 3 seeds each, 0.0 to +1.6%). The text was identical in all 12 pairs.

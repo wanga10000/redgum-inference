@@ -541,7 +541,11 @@ int main(int argc,char** argv)try{
             reuse->add(r,d.p.idx,64*sizeof(ds::Index));
             reuse->add(r,d.stage,Resident::stride);
             d.pipe->lend(r,*reuse);
-            if(std::getenv("DS_LEND_HISTORY"))reuse->extend(r,run.c[r]->layer);
+            if(std::getenv("DS_LEND_HISTORY")){
+                // WANGA_SPEED_11: include the second half of a 512K pool.
+                const bool all=wanga::func(7) && wanga::speed(11);
+                reuse->extend(r,run.c[r]->layer,all?history_capacity():flash256::capacity);
+            }
         }
         reuse->reset();
         printf("temporary expert slots per card=%d\n",reuse->size());

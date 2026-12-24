@@ -9,7 +9,7 @@ namespace flash {
 // generation. Logical IDs survive CPU pool swaps. Rank threads only read
 // a published plan. The coordinator alone manages lifetime and LRU state.
 class AssistStore {
-    static constexpr int max_slots=136;
+    static constexpr int max_slots=227;
     static constexpr int reserved=32768;
     int ordinary[2]{},active=0;
     const Heat* heat=nullptr;
@@ -35,7 +35,7 @@ public:
     // Call once after the fixed prompt buffers have been added. The
     // four histories live in layers 2, 8, 14 and 20. Other layers alias
     // these allocations and must never be added a second time.
-    template<class Layers>void extend(int r,Layers& layer){
+    template<class Layers>void extend(int r,Layers& layer,int positions){
         static_assert(flash256::capacity==262144);
         require(!ordinary[r] && limit[r]>0,"duplicate loan");
         ordinary[r]=limit[r];
@@ -45,7 +45,7 @@ public:
                 require(base,"history allocation");
                 const int first=limit[r];
                 add(r,base+(reserved/ratio)*columns,
-                    size_t((flash256::capacity-reserved)/ratio)*columns*sizeof(u16));
+                    size_t((positions-reserved)/ratio)*columns*sizeof(u16));
                 const size_t row=columns*sizeof(u16);
                 for(int i=first;i<limit[r];i++){
                     const size_t at=(i-first)*bytes;
@@ -56,7 +56,7 @@ public:
             span(layer[l].keys,128);
             span(layer[l].compressed,512);
         }
-        require(limit[r]-ordinary[r]==76,"unexpected history capacity");
+        require(limit[r]-ordinary[r]==(positions==flash256::capacity?76:167),"unexpected history capacity");
     }
     void add(int r,void* ptr,size_t length){
         require(r>=0 && r<2 && ptr,"assist span");
