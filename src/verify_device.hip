@@ -2,6 +2,7 @@
 // product implementation. Each output keeps the original wave and tree.
 #include "pair.hip"
 #include "verify_device.hpp"
+#include "wanga.hpp"
 namespace verify {
 __global__ void gates(Group g,const float* table){
     int i=blockIdx.y;

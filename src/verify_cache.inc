@@ -164,6 +164,19 @@ template<bool blocks> __device__ void select_group(const float* score,int n,int 
 
 }
 namespace verify {
+// WANGA_SPEED_8: score only the chosen blocks. Reuses blocks[] and keep[].
+static_assert(flash256::mask_words>=2048 && flash256::capacity/8>=16384);
+constexpr int compact_from=32768;
+__global__ void compact_blocks(Index* ix,int start){
+    Index& row=ix[blockIdx.x];
+    ds::select_body<false>(row.blocks,(start+blockIdx.x+8)/8,2048,row.keep);
+}
+__global__ void compact_rows(Index* ix,int start){
+    Index& row=ix[blockIdx.x];
+    ds::select_body<false>(row.blocks,ds::compact_count(row.keep,start+blockIdx.x+1),512,row.selected);
+    __syncthreads();
+    for(int i=threadIdx.x;i<512;i+=256)row.selected[i]=ds::compact_pos(row.keep,row.selected[i]);
+}
 template<bool filter> __global__ void select_rows(Index* ix,int start,int ratio){
     int t=blockIdx.x,n=(start+t+1)/ratio;
     if constexpr(filter){
@@ -240,10 +253,17 @@ void index_rows(State* a,Index* ix,int start,int n,int ratio,const ds::Layer& l,
     }
     rotate_index<<<dim3(32,n),128,0,s>>>(ix,start,ratio);
     ds::Prompt p{};p.idx=ix;p.start=start;
+    const bool compact=wanga::speed(8) && l.index>=20 && start>=compact_from;
+    if(compact && l.index>20){
+        ds::score_matrix<true,true><<<dim3(128,n),128,0,s>>>(p,l.keys,0,ratio,l.index);
+        compact_rows<<<n,256,0,s>>>(ix,start);
+        return;
+    }
     ds::score_matrix<true><<<dim3((len+127)/128,n),128,0,s>>>(p,l.keys,0,ratio,l.index);
     if(l.index==20 && len>16384){
         peak_scores<<<dim3((len+2047)/2048,n),256,0,s>>>(ix,start);
-        if((len+7)/8<=6144)short_rows<true><<<n,256,0,s>>>(ix,start,ratio);
+        if(compact)compact_blocks<<<n,256,0,s>>>(ix,start);
+        else if((len+7)/8<=6144)short_rows<true><<<n,256,0,s>>>(ix,start,ratio);
         else select_rows<true><<<n,256,0,s>>>(ix,start,ratio);
     }
     if(len<=6144)short_rows<false><<<n,256,0,s>>>(ix,start,ratio);

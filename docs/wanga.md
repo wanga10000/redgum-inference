@@ -19,11 +19,11 @@ Or set a switch for one launch. The environment wins over the file:
 WANGA_FUNC_4=1 scripts/serve.sh worker
 ```
 
-`WANGA_CONFIG=/path/to/file` selects another file. Restart the worker and the adapter after a change. The worker prints the active items at startup as `wanga func=...`.
+`WANGA_CONFIG=/path/to/file` selects another file. Restart the worker and the adapter after a change. The worker prints the active items at startup as `wanga func=... speed=...`.
 
 ## Overview
 
-The numbers are the same as in the [v0.3.0 branch](https://github.com/wanga10000/redgum-inference/tree/wanga-patches-0.3.0). FUNC_2, FUNC_3 and all SPEED items are left out because v0.4.0 has its own version or gains little from them. FUNC_1 and FUNC_5 are left out because they only matter on hosts with little free RAM or during conversion.
+The numbers are the same as in the [v0.3.0 branch](https://github.com/wanga10000/redgum-inference/tree/wanga-patches-0.3.0). FUNC_2, FUNC_3 and SPEED_1 to SPEED_7 are left out because v0.4.0 has its own version or gains little from them. FUNC_1 and FUNC_5 are left out because they only matter on hosts with little free RAM or during conversion.
 
 **Carried over from v0.3.0, not in v0.4.0**
 
@@ -43,25 +43,41 @@ The numbers are the same as in the [v0.3.0 branch](https://github.com/wanga10000
 | [`FUNC_11`](#wanga_func_11) | Uploads the vision weights faster |
 | [`FUNC_12`](#wanga_func_12) | Serves the local network with an API key |
 | [`FUNC_13`](#wanga_func_13) | Lets the machine sleep with the model loaded |
+| [`SPEED_8`](#wanga_speed_8) | Decodes faster in long contexts |
 
 ## Speed comparison
 
-![Decode speed of v0.4.0 is the same with and without the items. Requests that return to a chat, add an image or continue a thinking chat take 0.3 to 2.5 seconds with them instead of 9 to 30.](wanga-v0.4.0.svg)
+### Short prompts and whole requests
 
-All four ran on this machine with the same prompts.
+![With short prompts the decode speed of v0.4.0 is the same with and without the items. Requests that return to a chat, add an image or continue a thinking chat take 0.3 to 2.5 seconds with them instead of 8.5 to 28.](wanga-v0.4.0.svg)
+
+All four ran on this machine with the same prompts. The two v0.4.0 bars come from one binary on the same day, the two v0.3.0 bars from the day before.
 
 | Bar | Build | On |
 |---|---|---|
 | 0.3.0 | v0.3.0 | CPU map for this machine only |
 | wanga-0.3.0 | [`wanga-patches-0.3.0`](https://github.com/wanga10000/redgum-inference/tree/wanga-patches-0.3.0) | the same CPU map and all 14 items |
 | 0.4.0 | v0.4.0 | `FUNC_9` only, the same CPU map |
-| wanga-0.4.0 | this branch | `FUNC_4`, `6`, `7`, `9`, `10` and `11` |
+| wanga-0.4.0 | this branch | `FUNC_4`, `6`, `7`, `9`, `10`, `11`, `13` and `SPEED_8` |
 
-- **Decode:** median of 3 runs, 512 greedy tokens per client. All replies matched the bundled v0.2.0 references. The items on this branch do not aim at decode speed, and it did not change. The idle-chat bar is a different prompt, median of 4.
+- **Decode, 1 to 4 clients:** `tests/bench_concurrent.py` from this repository with `--check-reference`. Median of 3 runs, 512 greedy tokens per client. All replies matched the bundled v0.2.0 references. `SPEED_8` makes no difference here because the prompts are far below 32,768 tokens.
+- **Decode, idle 34K chat:** 512 greedy tokens for a different short prompt while another chat stays cached. Median of 4.
 - **Whole request:** from sending the request to the end of a short answer, median of 3. The thinking chat is the median of its second and third turn.
 - **Back to 36K chat:** after a 7.5K chat. **Back to 37K chat:** after two side chats with the same system prompt.
 - **Images:** the images were already encoded in most runs, so the gain of `FUNC_11` is not in these bars.
 - **n/a:** the v0.3.0 adapter always turns thinking off.
+
+### Long contexts
+
+![SPEED_8 does not change the decode speed at 24K. It adds 3 percent at 48K, 6 percent at 100K and 10 percent at 180K and 240K for one client, 8 percent for two clients and 4 percent for four.](wanga-v0.4.0-long.svg)
+
+This branch with the same items as above. Only `SPEED_8` differs between the bars.
+
+- **Measured:** decode speed only. The whole prompt is already in the prefix cache, which was checked for every request. The rate is the one `tests/bench_concurrent.py` calls `group_decode`: all tokens after the first of each client, divided by the time from the first token to the end of the last reply. That script turns the cache off and would read each prompt again, so a small client with the same formula was used.
+- **Requests:** 512 tokens per client, thinking on, temperature 1, top-p 0.95. Median of 3 seeds. Both bars use the same prompts and seeds, and all 33 pairs of replies were identical.
+- **Prompts:** generated data followed by a question about it. One client reads an event log and writes TypeScript. The other clients get a scheduling problem, a Chinese story and an English report.
+- **Setup:** one server start per bar, 256K context pool, 210 W per card.
+- **24K** is below the start of `SPEED_8` and shows the noise between the two starts.
 
 # Carried over from v0.3.0
 
@@ -207,3 +223,12 @@ Measured with suspend-to-idle (`freeze`), 210 W:
 - Ubuntu's 7.0.0-48 kernel crashed in `amdgpu` when it suspended with a model loaded on both cards. 7.0.0-56 works.
 - Without help, the cards sometimes do not come back. On resume `amdgpu` reads a firmware counter twice, 100 ms apart, and skips the GPU reset if it did not change, but the counter only moves every 108 ms. The SMU then stops answering until a reboot. The check missed in 3 of 40 suspends on two R9700. A kretprobe that makes `soc24_need_reset_on_resume()` return true fixed them.
 - Not tested: S3.
+
+## WANGA_SPEED_8
+
+**Decode faster in long contexts.** Layers 24, 28, 32 and 36 score only the 2,048 blocks of keys that layer 20 has chosen. The original code scores every key and then masks the others.
+
+- One client gains 3% at 48K, 6% at 100K and 10% at 180K and 240K. See [Long contexts](#long-contexts) for all cases and the method. The text was identical in every run.
+- It starts at 32,768 tokens. Shorter chats gain too little from it and keep the original path.
+- It needs no extra memory. It stores the block numbers where the original code stores the mask, and the scores where it stores the block maxima.
+- Prompt reading is unchanged.
