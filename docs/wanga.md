@@ -44,6 +44,7 @@ The numbers are the same as in the [v0.3.0 branch](https://github.com/wanga10000
 | [`FUNC_12`](#wanga_func_12) | Serves the local network with an API key |
 | [`FUNC_13`](#wanga_func_13) | Lets the machine sleep with the model loaded |
 | [`SPEED_8`](#wanga_speed_8) | Decodes faster in long contexts |
+| [`SPEED_9`](#wanga_speed_9) | Reads less when several clients chat at once |
 
 ## Speed comparison
 
@@ -232,3 +233,22 @@ Measured with suspend-to-idle (`freeze`), 210 W:
 - It starts at 32,768 tokens. Shorter chats gain too little from it and keep the original path.
 - It needs no extra memory. It stores the block numbers where the original code stores the mask, and the scores where it stores the block maxima.
 - Prompt reading is unchanged.
+
+## WANGA_SPEED_9
+
+**Read less when several clients chat at once.** `FUNC_7` places new chats directly behind each other. When a chat comes back with a longer prompt while its neighbour is running, it does not fit in its old place and is read again from the start in another one. This item only changes the placement and needs `FUNC_7`.
+
+- A new chat starts 1/32 of the pool behind a running one, 16K tokens with the 512K pool. There is no gap once the chats use more than their even share of the pool.
+- Going back to an early part of a long chat no longer reserves the whole old length. That part is read again.
+
+Four clients with 5 turns each, 512K pool. Every turn adds up to 4,500 characters of source code and a question, answers are 128 greedy tokens, and `max_tokens` counts as 65,536 for the placement:
+
+| | Off (9 runs) | On (3 runs) |
+|---|---|---|
+| Follow-ups read again from the start | 61 of 144 | 2 of 48 |
+| Prompt tokens read by the follow-ups, per run | 53,552 | 15,403 |
+| Median time to the first token | 26.8 s | 17.7 s |
+| Whole run | 153 s (105 to 193) | 114 s (105 to 120) |
+
+- The runs use 3 sets of prompts. Clients arrive at slightly different times, so single runs differ a lot.
+- One cost: with the pool almost full, a request can have to wait where it would have fitted without the gaps. In a simulation of 6,000 random groups of four new chats this happened to 15 groups with the 512K pool and 231 with 256K.

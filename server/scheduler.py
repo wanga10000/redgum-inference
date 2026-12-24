@@ -7,12 +7,13 @@ import queue
 import threading
 import time
 
-from wanga import enabled
+from wanga import enabled, speed
 
 WIDTH = 4
 ALIGNMENT = 128
 KEEP = enabled(7)
 PARKING = enabled(13)
+SPACING = speed(9)
 HOLD_SECONDS = 90.
 GROWTH = 8192       # Room for the next turn of an idle chat, on top of its last reservation.
 HALF_LIFE = 300.    # Seconds until an idle chat counts half, once the pool is full.
@@ -139,6 +140,10 @@ def reserve_cheapest(job, active, capacity, hints):
     size, need, now = len(job.params[0]), job.extent, time.monotonic()
     idle = list(hints.values())
     starts = {0, *(x.base+x.extent for x in [*active, *idle]), *(h.base+h.room for h in idle)}
+    # Leave room for the next turns of running chats, unless the pool is getting full.
+    gap = capacity//32
+    if SPACING and job.reuse and need+sum(x.extent+gap for x in active) <= capacity//WIDTH*(len(active)+1):
+        starts.update(x.base+x.extent+gap for x in active)
     places = []
     for slot in set(range(WIDTH)) - {x.slot for x in active}:
         old = hints.get(slot)
@@ -146,6 +151,8 @@ def reserve_cheapest(job, active, capacity, hints):
             same = old.score(job) if old and job.reuse and base == old.base else 0
             # The worker drops a history that is longer than the new range.
             retained = old.extent if same else 0
+            if SPACING and retained > need+GROWTH:
+                retained = same = 0     # Back to an early part of a long chat. Read it again.
             extent = max(need, retained)
             if base+extent <= capacity and not any(overlap(base, extent, x) for x in active):
                 lost = [h for h in idle if h.slot == slot or overlap(base, extent, h)]
