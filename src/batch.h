@@ -10,6 +10,7 @@ struct Frame{
 };
 struct Prompt {
     int n,start,mode;
+    int from=0;     // First position with window keys. Set to start by a replay.
     Frame* f;
     U *x,*partial,*peer,*scratch,*weights,*query,*low,*window,*temp;
     float *score;

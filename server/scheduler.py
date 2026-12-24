@@ -1,4 +1,5 @@
 """Single writer for the worker protocol. HTTP clients never own a GPU turn."""
+from array import array
 from collections import deque
 from dataclasses import dataclass, field
 import math
@@ -13,9 +14,12 @@ WIDTH = 4
 ALIGNMENT = 128
 KEEP = enabled(7)
 PARKING = enabled(13)
+SHARING = KEEP and enabled(15)
 SPACING = speed(9)
+IMAGE = 129264
 HOLD_SECONDS = 90.
 GROWTH = 8192       # Room for the next turn of an idle chat, on top of its last reservation.
+COPY = 4096         # A copied start has no checkpoints and takes another place.
 HALF_LIFE = 300.    # Seconds until an idle chat counts half, once the pool is full.
 
 
@@ -32,6 +36,7 @@ class Request:
     cancel: threading.Event = field(default_factory=threading.Event)
     created: float = field(default_factory=time.monotonic)
     slot: int = -1
+    copy: tuple = ()    # Slot of the idle chat to copy first, and whether that one is given up.
     base: int = 0
     sent: bool = False
     retained: int = 0
@@ -72,6 +77,14 @@ class Hint:
             else:
                 hi = mid
         return lo
+
+    def continues(self, job, same):
+        """Whether the request still contains the end of this chat, so it replaces it."""
+        if same >= len(self.ids)-8:
+            return True
+        # Image tokens can become text. The last tokens open the reply and change.
+        old, ids = (array('i', (x for x in v if x != IMAGE)) for v in (self.ids, job.params[0]))
+        return len(old) >= 72 and old[-72:-8].tobytes() in ids.tobytes()
 
 
 def reserve(job, active, capacity, hints=None):
@@ -144,11 +157,14 @@ def reserve_cheapest(job, active, capacity, hints):
     gap = capacity//32
     if SPACING and job.reuse and need+sum(x.extent+gap for x in active) <= capacity//WIDTH*(len(active)+1):
         starts.update(x.base+x.extent+gap for x in active)
+    scores = {h.slot: h.score(job) for h in idle} if job.reuse else {}
+    shared = [h for h in idle if SHARING and scores.get(h.slot, 0) >= 2048]
+    best = max(shared, key=lambda h: scores[h.slot], default=None)
     places = []
     for slot in set(range(WIDTH)) - {x.slot for x in active}:
         old = hints.get(slot)
         for base in starts | ({old.base} if old else set()):
-            same = old.score(job) if old and job.reuse and base == old.base else 0
+            same = scores.get(slot, 0) if old and base == old.base else 0
             # The worker drops a history that is longer than the new range.
             retained = old.extent if same else 0
             if SPACING and retained > need+GROWTH:
@@ -156,24 +172,31 @@ def reserve_cheapest(job, active, capacity, hints):
             extent = max(need, retained)
             if base+extent <= capacity and not any(overlap(base, extent, x) for x in active):
                 lost = [h for h in idle if h.slot == slot or overlap(base, extent, h)]
-                places.append((base, slot, retained, same, lost))
+                copied = best and best not in lost and scores[best.slot] > same
+                if copied:
+                    same = scores[best.slot]
+                places.append((base, slot, retained, same, lost, copied))
     if not places:
         return False
+    replaced = best if best and best.continues(job, scores[best.slot]) else None
     # Age matters only when every place destroys something.
-    full = all(lost for *_, lost in places)
+    full = all(lost for *_, lost, _ in places)
 
     def cost(place):
-        base, slot, _, same, lost = place
-        # Shared tokens are neither read again nor lost.
-        loss = sum(h.extent/(1+(now-h.ended)/HALF_LIFE if full else 1) for h in lost)
-        return size-2*same+loss, -base, slot
+        base, slot, _, same, lost, copied = place
+        loss = sum(h.extent/(1+(now-h.ended)/HALF_LIFE if full else 1) for h in lost if h is not replaced)
+        if not copied and not (replaced and replaced.slot == slot):
+            loss -= same    # Shared tokens are not lost either.
+        return size-same+loss+(COPY if copied else 0), -base, slot
 
-    job.base, job.slot, job.retained, same, lost = min(places, key=cost)
+    job.base, job.slot, job.retained, same, lost, copied = min(places, key=cost)
+    job.copy = (best.slot, best is replaced) if copied else ()
     job.remaining = size
     job.admitted = now
-    job.warm = same >= 2048 and size-same <= 150
-    for h in lost:
-        del hints[h.slot]
+    job.warm = not copied and same >= 2048 and size-same <= 150
+    for h in idle:
+        if h in lost or h is replaced:
+            del hints[h.slot]
     return True
 
 
@@ -460,6 +483,8 @@ class Scheduler:
                 if not reserve(job, self.live, self.capacity, self.hints):
                     break
                 self.live.append(self.waiting.popleft())
+                if job.copy:
+                    self._copy(job)
             # New requests can arrive during the first long prefill.
             # Do not give the only previously active client a second
             # long slice just because it was alone at the last rotation.
@@ -502,6 +527,13 @@ class Scheduler:
         if not line:
             raise RuntimeError("worker closed response pipe")
         return line.split()
+
+    def _copy(self, job):
+        """Copy right away, before another request can take the source."""
+        source, move = job.copy
+        print("copy", source, job.slot, job.base, job.extent, int(move), file=self.writer, flush=True)
+        if self._read() != ["copied", str(job.slot)]:
+            raise RuntimeError("copy mismatch")
 
     def _turn(self, job, chunk):
         slot = job.slot

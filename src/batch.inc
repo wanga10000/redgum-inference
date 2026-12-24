@@ -167,15 +167,16 @@ __global__ void select_batch(Prompt p,int first,int ratio){
 }
 static void compressed_batch(Prompt p,const Layer& l,int ratio,Stream s){
     const int k=p.n/ratio,base=p.start/ratio;
+    const int kept=p.from?128/ratio:0;  // A replay only reads its rows.
     if(l.compressor){
         matrix_product(p.x,l.compressor,ratio==2?p.scratch:p.temp,p.n,512*ratio,5120,2,s);
         if(ratio==2)compact_pairs<<<(p.n+1)/2,512,0,s>>>(p.scratch,p.temp,l.pair,p.n);
-        if(k){
+        if(k>kept){
             rms<512><<<k,256,0,s>>>(p.temp,l.compress_norm);
             matrix_product(p.temp,l.ik,p.scratch,k,128,512,1,s);
             rms<128><<<k,256,0,s>>>(p.scratch,l.inorm);
-            index_rotate<<<dim3(1,k),128,0,s>>>(p.scratch,l.keys+base*128,p.start,ratio);
-            store_batch<<<k,512,0,s>>>(p.temp,l.compressed+base*512,p.start,ratio);
+            index_rotate<<<dim3(1,k-kept),128,0,s>>>(p.scratch+kept*128,l.keys+(base+kept)*128,p.start+kept*ratio,ratio);
+            store_batch<<<k-kept,512,0,s>>>(p.temp+kept*512,l.compressed+(base+kept)*512,p.start+kept*ratio,ratio);
         }
     }
     if(!l.iq || base+k<=512)return;
@@ -214,7 +215,7 @@ void prompt_attention(Prompt p,const Layer& l,Stream s){
     rms<512><<<p.n,256,0,s>>>(keys,l.kv_norm);
     window_batch<<<p.n,512,0,s>>>(keys,l.ring,p.start,p.n,ratio>0);
     if(ratio)compressed_batch(p,l,ratio,s);
-    if((p.mode&2) && p.n>=2)matrix_attention(p,l,ratio,s);
+    if(((p.mode&2) || p.from) && p.n>=2)matrix_attention(p,l,ratio,s);
     else attend<0><<<dim3(32,p.n),256,0,s>>>(p.query,l.sink,p.window,l.compressed,p.selected,p.start,ratio,p.start);
     // The two output projections both have width 4096. Offset each
     // successive row by another 128 bytes to avoid cache conflicts.

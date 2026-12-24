@@ -43,6 +43,7 @@ The numbers are the same as in the [v0.3.0 branch](https://github.com/wanga10000
 | [`FUNC_11`](#wanga_func_11) | Uploads the vision weights faster |
 | [`FUNC_12`](#wanga_func_12) | Serves the local network with an API key |
 | [`FUNC_13`](#wanga_func_13) | Lets the machine sleep with the model loaded |
+| [`FUNC_15`](#wanga_func_15) | Resumes at any point of a chat, also when its middle changed |
 | [`SPEED_8`](#wanga_speed_8) | Decodes faster in long contexts |
 | [`SPEED_9`](#wanga_speed_9) | Reads less when several clients chat at once |
 | [`SPEED_10`](#wanga_speed_10) | Selects faster in layer 20 of long contexts |
@@ -212,6 +213,31 @@ The worker's port 18081 (loopback) gets three `POST` paths without a body:
 The item also puts the host pools on 2 MiB pages and registers them in ranges of 256 experts, so the driver has no page tables of theirs to move at suspend and resume.
 
 It works in concurrent and serial mode. Suspending and waking the machine is left to the host.
+
+## WANGA_FUNC_15
+
+**Resume at any point of a chat.** Clients change the middle of a conversation: old images or tool results become a short text, a history is compacted, or several agents start from one system prompt. The prefix cache can only resume at a checkpoint, so v0.4.0 then reads large parts again, often from the start.
+
+Only the 128-token windows need a checkpoint. The compressed rows of layers 2, 8, 14 and 20 stay on the cards for the whole chat and are right up to the first difference. This item goes back 128 tokens from the first difference and reads them again, which fills the windows. During that pass each position only sees window keys from the new start on, and the compressed rows are read but not written. This is the bounded replay that DeepSeek describes for this model, and vLLM uses it by default.
+
+1. **Replay** (`src/prefix_cache.hpp`, `src/batch.inc`, `src/matrix_attention.inc`): used when it saves at least 1,024 tokens over the best checkpoint. Otherwise the checkpoint is used as before. The replay leaves a checkpoint at the first difference, so another change after it needs no second replay.
+2. **Copy** (`src/sequences.hpp`, `server/scheduler.py`): when the chat with the longest common start cannot be continued in place, its rows are copied to the new place on the card. The old chat stays available, unless the request still contains its end. Then the request is the same chat and replaces it. The scheduler copies as soon as it has chosen the place, so no other request can change the old chat in between. This part needs `FUNC_7`.
+
+- It uses no extra memory. The decode kernels are unchanged.
+- The replayed windows are close to those of a full read, but not equal. Wording can differ, as it already does between a checkpoint and a full read.
+
+| Next request (one run each) | Tokens read, off | Tokens read, on | First token |
+|---|---|---|---|
+| One old file in the middle of a 25K chat became a short text | 23,398 | 14,600 | 17.4 to 10.3 s |
+| Four old images of a 68K chat became text | 67,681 | 53,307 | 53.8 to 43.4 s |
+| Another question right after an image was replaced (10.6K) | 10,631 | 139 | 8.5 to 1.8 s |
+| Second agent with the same 13.7K system prompt | 15,924 | 2,364 | 11.4 to 4.5 s |
+| Back to an early part (23K) of a 61K chat | 23,083 | 147 | 18.2 to 1.8 s |
+
+- Answers: 93 of 93 checked questions about edited chats were right with and without it. With a replay forced on almost every request, 200 of 200 word problems and 118 of 120 table lookups just before the resume point were right, the same as without it, with the same two misses.
+- Random test: 64 runs of five minutes with one to four clients that start, continue, branch, edit and cancel chats, partly with images. 2,801 requests with 521 replays and 325 copies, 32 of them moves. The worker did not stop and no checked answer was wrong.
+- Speed when nothing changed in the middle: two rounds with 2K to 100K prompts, both sides from the same state. All 62 texts were identical. Full reads of 8K and 100K and two or four clients at once differed by at most 0.4%. Full reads of 24K took 0.4% less time with it (20 per side). Decoding differed by 0.0% to -0.3% at 8K to 100K and by -0.8% at 2K.
+- With four other chats in the pool one of them still has to go, as before.
 
 ## WANGA_SPEED_8
 

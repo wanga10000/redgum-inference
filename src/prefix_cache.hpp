@@ -28,6 +28,11 @@ class PrefixCache {
     struct Cut {int end; Mark* mark;};
     std::vector<Cut> cuts;
     int protected_rows=0,protected_from=0;
+    // WANGA_FUNC_15. Compressed rows stay valid up to the first difference,
+    // the windows only at a checkpoint. Reading the last tokens before the
+    // difference again rebuilds the windows. Starts there, 0 without one.
+    static constexpr int worthwhile=1024;
+    int replay=0;
     std::vector<u16> saved[2];
 
     // WANGA_FUNC_6. Image positions share one placeholder ID, so equal IDs
@@ -43,6 +48,12 @@ class PrefixCache {
         }
         auto position=[&](const std::string& s){return at<s.size()?std::stoi(s.substr(at)):INT_MAX;};
         return std::min(position(a),position(b));
+    }
+
+    // Tokens at the start of a request with the same IDs and images.
+    static int matching(std::span<const int> a,const std::string& a_key,std::span<const int> b,const std::string& b_key){
+        int n=std::mismatch(a.begin(),a.end(),b.begin(),b.end()).first-a.begin();
+        return std::min(n,wanga::func(6)?visual_limit(a_key,b_key):a_key==b_key?INT_MAX:0);
     }
 
     template<class T>static void copy(Card& c,T* dst,const T* src,size_t n){
@@ -170,6 +181,15 @@ public:
     // Side requests leave an earlier conversation alive beyond the
     // backed-up prefix. Protect its entire history, even on a tiny query.
     bool protects_history()const{return protected_rows!=0;}
+    bool replays(int start)const{return replay && start==replay;}
+    // Take over the tokens of another chat. The caller copies their rows.
+    int adopt(const PrefixCache& from,int available){
+        clear();
+        history=from.history;
+        history.resize(std::min<int>(history.size(),available)&~1);
+        visual_key=from.visual_key;
+        return int(history.size());
+    }
     bool short_question(int length)const{
         return !protected_rows && anchor>=2048 && length>anchor && length-anchor<=256;
     }
@@ -207,29 +227,31 @@ public:
     int begin(std::span<const int> ids,int limit,int& best,const std::string& key={},int image_end=0){
         cuts.clear();
         run.tokens.clear();
+        replay=0;
         int length=int(ids.size());
         int common=std::mismatch(history.begin(),history.end(),ids.begin(),ids.end()).first-history.begin();
         const bool partial=wanga::func(6);
-        auto shared=[&](const std::string& other){return partial?visual_limit(other,key):other==key?INT_MAX:0;};
         // Prefill can resume at a text position before an image.
         auto usable=[&](int n,int best,int same){
             return n && n<=same && (n<length || best>=0) &&
                    (n>=image_end || (partial && ids[n]!=image_id));
         };
-        const int same=std::min(common,shared(visual_key));
+        const int same=matching(history,visual_key,ids,key);
         if(partial)common=same;
         Mark* hit=nullptr;
         for(auto& m:marks)if(usable(m.n,m.best,same) && (!hit || m.n>hit->n))hit=&m;
         int depth=hit?hit->n:0,chosen_index=-1;
+        const int resume=(std::min(same,length-1)&~1)-window;
+        if(wanga::func(15) && resume-depth>=worthwhile)depth=replay=resume;
         for(int i=0;i<int(parked.size());i++){
             auto& b=parked[i];
-            int same=std::mismatch(b.ids.begin(),b.ids.end(),ids.begin(),ids.end()).first-b.ids.begin();
-            same=std::min(same,shared(b.visual_key));
+            const int same=matching(b.ids,b.visual_key,ids,key);
             for(auto& f:b.frames)if(f.n>depth && usable(f.n,f.best,same)){
                 depth=f.n;chosen_index=i;
             }
         }
         if(chosen_index>=0){
+            replay=0;
             auto b=std::move(parked[chosen_index]);
             parked.erase(parked.begin()+chosen_index);
             park();
@@ -250,6 +272,7 @@ public:
             restore(*hit);
         }else if(length>=2048 && anchor && depth<=anchor && common<=anchor+8)park();
         if(!hit && !image_end && length<2048 && history.size()>=2048 && length+limit<=32768){
+            replay=0;
             protected_rows=std::min<int>(length+limit,history.size());
             protect(true);
         }else if(!protected_rows){
@@ -260,14 +283,17 @@ public:
             anchor=user!=ids.end() && user-ids.begin()>=2048 ? (int(user-ids.begin())+1)&~1 : 0;
             int keep=hit?hit->n:0;
             for(auto& m:marks)if(m.n>keep)m.n=0;
-            if(hit){restore(*hit);if(hit->n==length)best=hit->best;}
+            if(replay)run.tokens.assign(history.begin(),history.begin()+replay);
+            else if(hit){restore(*hit);if(hit->n==length)best=hit->best;}
         }
-        printf("prefix input=%d common=%d reused=%zu suffix=%zu protected=%d parked=%zu switched=%d anchor=%d\n",
-               length,common,run.tokens.size(),ids.size()-run.tokens.size(),protected_rows,parked.size(),chosen_index>=0,anchor);
+        printf("prefix input=%d common=%d reused=%zu suffix=%zu protected=%d parked=%zu switched=%d anchor=%d replay=%d\n",
+               length,common,run.tokens.size(),ids.size()-run.tokens.size(),protected_rows,parked.size(),chosen_index>=0,anchor,replay);
         return int(run.tokens.size());
     }
     void plan(int start,int n){
         cuts.clear();
+        // The windows are complete again at the first difference. Keep them.
+        if(replays(start))cuts.push_back({start+window,&assign(start+window,-1)});
         if(protected_rows || n<256)return;
         // Reserve one independent slot for the shared system and tools.
         if(anchor>=start+window && anchor<start+n)cuts.push_back({anchor,&assign(anchor,-1)});

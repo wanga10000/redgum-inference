@@ -691,6 +691,18 @@ int main(int argc,char** argv)try{
             break;
         }
         std::istringstream in(line);
+        if(streams && line.starts_with("copy ")){
+            int from=0,to=0,base=0,extent=0,move=0;
+            std::string command;
+            require(bool(in>>command>>from>>to>>base>>extent>>move),"copy command");
+            retained=false;
+            drain();
+            batch.discard_ahead();
+            source.transfers->commit();
+            streams->copy(from,to,base,extent,move!=0);
+            fprintf(out,"copied %d\n",to);fflush(out);
+            continue;
+        }
         if(streams && line.starts_with("group ")){
             int count=0,budget=0,ids[4]{};
             std::string command;
@@ -837,7 +849,7 @@ int main(int argc,char** argv)try{
                     if((start&1) && wanga::func(6) && !images.flags[start]){run.step(ids[start],source,false);start++;}
                     require(!(start&1),"partial vision history");
                     best=batch.forward(ids,grouped,start,prefix,&images,n<job.length());
-                }else if(prefix && n==job.length() &&
+                }else if(prefix && !prefix->replays(start) && n==job.length() &&
                          (n-start<=150 || (!start && known && n<256))){
                     // Fresh prompts below the batched prefill minimum can
                     // also use known rows. Keep the cached suffix cutoff.

@@ -16,7 +16,7 @@ struct Positions{
     __device__ Positions(Prompt p,const U* compressed,int ratio,int t){
         int pos=p.start+t;
         int nc=ratio?(pos+1)/ratio:0;
-        nw=min(pos+1,128);offset=pos+1-nw;
+        nw=min(pos+1-p.from,128);offset=pos+1-nw;
         n=nw+min(nc,512);base=p.start;
         ring=p.window;extra=compressed;
         ids=nc>512?p.selected+t*512:nullptr;
@@ -53,9 +53,9 @@ __global__ void matrix_scores(Prompt p,const U* extra,int ratio,int first,float*
         dst[(16+i)*640+16]=z11[i]*scale;
     }
 }
-__global__ void normalize_scores(float* scores,U* probs,const float* sink,int start,int ratio){
+__global__ void normalize_scores(float* scores,U* probs,const float* sink,int start,int ratio,int from){
     int pos=start+blockIdx.y,h=blockIdx.x,t=threadIdx.x;
-    int n=min(128,pos+1)+(ratio?min(512,(pos+1)/ratio):0);
+    int n=min(128,pos+1-from)+(ratio?min(512,(pos+1)/ratio):0);
     int offset=640*(blockIdx.y*32+h);
     float m=sink[h],v[3];
     __shared__ float maxval[8];
@@ -121,7 +121,7 @@ static void matrix_attention(Prompt p,const Layer& l,int ratio,Stream s){
     for(int i=0;i<p.n;i+=stripe){
         int n=p.n-i<stripe?p.n-i:stripe;
         matrix_scores<<<dim3(ratio?5:1,n),128,0,s>>>(p,l.compressed,ratio,i,scores);
-        normalize_scores<<<dim3(32,n),256,0,s>>>(scores,probs,l.sink,p.start+i,ratio);
+        normalize_scores<<<dim3(32,n),256,0,s>>>(scores,probs,l.sink,p.start+i,ratio,p.from);
         grouped_values<4><<<dim3(2,n),128,0,s>>>(p,l.compressed,ratio,i,probs);
     }
     rotate_queries<<<dim3(32,p.n),512,0,s>>>(p.query,p.start,ratio>0,true);

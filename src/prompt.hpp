@@ -56,10 +56,10 @@ struct Chunk {
         printf("rank=%d batch=%d scratch=%.2f GiB remaining=%.2f GiB\n",c.card,n,(c.bytes-before)/double(GiB),avail/double(GiB));
         require(avail>512*1024*1024,"batch VRAM margin");
     }
-    void begin(int start,int n,const Vector* embed){
+    void begin(int start,int n,const Vector* embed,bool replay=false){
         c.select();
         require(start>=0 && !(start%2) && n>0 && n<=capacity && start+n<=flash256::capacity,"chunk bounds");
-        p.n=n;p.start=start;
+        p.n=n;p.start=start;p.from=replay?start:0;
         c.put(p.x,embed->data(),size_t(n)*hidden);
         ds::prompt_begin(p,c.stream);
     }
@@ -231,7 +231,7 @@ struct PromptRunner {
                 }
                 run.embed.copy(ids[base+t],embeddings[t].data());
             });
-            run.both([&](int r){part[r]->begin(base,n,embeddings.data());});tick(0);
+            run.both([&](int r){part[r]->begin(base,n,embeddings.data(),cache && cache->replays(base));});tick(0);
             int assignments=0,active=0;
             PromptChecks probes;
             for(int l=0;l<layers;l++){

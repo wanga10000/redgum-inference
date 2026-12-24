@@ -17,7 +17,9 @@ def restored(old, ids):
     """Tokens a checkpoint can restore: near the end, or before the first user marker."""
     same = next((i for i, (a, b) in enumerate(zip(old, ids)) if a != b), min(len(old), len(ids)))
     user = old.index(USER) if USER in old else 0
-    return same if same >= len(old)-6*2048 else user if 2048 <= user <= same else 0
+    mark = same if same >= len(old)-6*2048 else user if 2048 <= user <= same else 0
+    replay = (min(same, len(ids)-1)&~1)-128
+    return replay if scheduler.SHARING and replay-mark >= 1024 else mark
 
 
 class Cards:
@@ -27,14 +29,27 @@ class Cards:
         self.slot = [dict(base=0, extent=0, ids=[]) for _ in range(WIDTH)]
         self.busy = set()
 
-    def admit(self, job):
-        ids = job.params[0]
+    def take(self, job):
         assert job.slot not in self.busy and job.base % 128 == 0 and job.extent % 128 == 0
-        assert job.base+job.extent <= self.pool and len(ids)+job.params[1] <= job.extent <= CONTEXT
+        assert job.base+job.extent <= self.pool
         for i, s in enumerate(self.slot):
             if i != job.slot and job.base < s["base"]+s["extent"] and s["base"] < job.base+job.extent:
                 assert i not in self.busy, "active context overwritten"
                 s.update(extent=0, ids=[])
+
+    def copy(self, job):
+        source, move = job.copy
+        old = self.slot[source]
+        assert source != job.slot and source not in self.busy and old["ids"], "copy of a lost chat"
+        self.take(job)
+        self.slot[job.slot].update(base=job.base, extent=min(old["extent"], job.extent), ids=old["ids"][:job.extent])
+        if move:
+            old.update(extent=0, ids=[])
+
+    def admit(self, job):
+        ids = job.params[0]
+        assert len(ids)+job.params[1] <= job.extent <= CONTEXT
+        self.take(job)
         s = self.slot[job.slot]
         kept = job.reuse and s["base"] == job.base and s["extent"] <= job.extent
         reused = restored(s["ids"], ids) if kept else 0
@@ -48,8 +63,11 @@ class Cards:
 
 
 class Placement(unittest.TestCase):
+    sharing = False
+
     def setUp(self):
         for p in (patch.object(scheduler, "KEEP", True),
+                  patch.object(scheduler, "SHARING", self.sharing),
                   patch.object(scheduler.time, "monotonic", lambda: self.now)):
             p.start()
             self.addCleanup(p.stop)
@@ -66,13 +84,19 @@ class Placement(unittest.TestCase):
     def chat(self, system, n):
         return system+[USER]+self.text(n)
 
-    def start(self, ids, limit, reuse=True):
-        """Return the job and the tokens it has to read, or None if it waits."""
+    def place(self, ids, limit, reuse=True):
         job = Request((ids, limit, 0, 1, 0), reuse, ())
         if not reserve(job, self.live, self.cards.pool, self.hints):
-            return None, None
+            return None
         self.live.append(job)
-        return job, self.cards.admit(job)
+        if job.copy:
+            self.cards.copy(job)
+        return job
+
+    def start(self, ids, limit, reuse=True):
+        """Return the job and the tokens it has to read, or None if it waits."""
+        job = self.place(ids, limit, reuse)
+        return job, job and self.cards.admit(job)
 
     def end(self, job, count=300):
         self.live.remove(job)
@@ -184,6 +208,66 @@ class Placement(unittest.TestCase):
                         self.assertTrue(len(self.live) == WIDTH or x.base-at < need)
                         at = x.base+x.extent
                     self.assertTrue(len(self.live) == WIDTH or pool-at < need)
+
+
+class Sharing(Placement):
+    """The same rules, and the start of an idle chat can be copied or read on."""
+    sharing = True
+
+    def replaced(self, ids, at, n):
+        return ids[:at]+self.text(20)+ids[at+n:]
+
+    def test_replaced_images_keep_the_rest(self):
+        self.clear(2*CONTEXT)
+        others = [self.chat(self.text(4000), 30000) for _ in range(3)]
+        for ids in others:
+            self.turn(ids, 65536)
+        for at in (6000, 30000, 50000):     # early, in the middle and late
+            with self.subTest(at=at):
+                main = self.chat(self.text(5000), 50000)
+                self.hints.pop(3, None)
+                self.turn(main, 65536)
+                ids = self.replaced(main, at, 1000)
+                self.assertLessEqual(self.turn(ids+self.text(500), 65536), len(ids)+500-at+130+1024)
+                self.assertEqual(len(self.hints), 4)
+        for ids in others:
+            self.assertLess(self.turn(ids+self.text(500), 65536), 1000)
+
+    def test_new_chat_copies_the_system_prompt(self):
+        system = self.text(15000)
+        main = self.chat(system, 60000)
+        self.turn(main, 65536)
+        self.assertLess(self.turn(self.chat(system, 3000), 8192), 3200)
+        self.assertLess(self.turn(main+self.text(500), 65536), 1000)
+
+    def test_images_alone_do_not_make_the_same_chat(self):
+        old, new = ([1, USER]+[scheduler.IMAGE]*n+self.text(5) for n in (12000, 3000))
+        self.turn(old, 8192)
+        self.assertLess(self.turn(new, 8192), 200)
+        self.assertEqual(len(self.hints), 2)
+
+    def test_source_runs_before_its_copy(self):
+        system = self.text(15000)
+        main = self.chat(system, 60000)
+        self.turn(main, 65536)
+        side, follow = self.place(self.chat(system, 3000), 8192), self.place(main+self.text(100), 8192)
+        self.assertEqual(side.copy, (follow.slot, False))
+        self.assertLess(self.cards.admit(follow), 1000)     # a warm turn goes first
+        self.assertLess(self.cards.admit(side), 3200)
+
+    def test_other_last_question_stays_in_place(self):
+        main = self.chat(self.text(5000), 30000)
+        for _ in range(3):
+            self.turn(main+self.text(100), 8192)
+            self.assertEqual(len(self.hints), 1)
+
+    def test_blocked_chat_moves_with_its_rows(self):
+        first, second = self.chat([], 60000), self.chat([], 30000)
+        self.turn(first, 4096)
+        job, _ = self.start(second, 4096)       # runs right behind the first chat
+        self.assertLess(self.turn(first+self.text(9000), 65536), 9200)
+        self.end(job)
+        self.assertEqual(len(self.hints), 2)    # the old copy is not kept
 
 
 if __name__ == "__main__":

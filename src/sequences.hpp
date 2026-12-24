@@ -72,11 +72,10 @@ public:
     }
     // A retained mark is valid only while the corresponding physical rows
     // still belong to the same slot. Invalidate idle overlaps before writing.
-    void admit(int id,int base,int extent,int n,int limit,bool reuse){
+    void take(int id,int base,int extent){
         require(!jobs[id].active && base>=0 && base%128==0 &&
-                extent>=n+limit && extent%128==0 && extent<=flash256::capacity &&
+                extent%128==0 && extent<=flash256::capacity &&
                 base<=history_capacity()-extent,"bad context reservation");
-        auto& s=slot[id];
         for(int j=0;j<4;j++)if(j!=id){
             auto& b=slot[j];
             if(base<b.base+b.extent && b.base<base+extent){
@@ -84,12 +83,38 @@ public:
                 b.cache->clear();b.extent=0;
             }
         }
+    }
+    void admit(int id,int base,int extent,int n,int limit,bool reuse){
+        require(extent>=n+limit,"bad context reservation");
+        take(id,base,extent);
+        auto& s=slot[id];
         if(!reuse || base!=s.base)s.cache->clear();
         s.cache->restrict_to(extent);
         s.base=base;s.extent=extent;
         jobs[id]=Job{};
         jobs[id].active=true;
         jobs[id].reusable=reuse;
+    }
+    // WANGA_FUNC_15. Make an idle slot a copy of another idle chat, or move
+    // the chat there. It has no checkpoints, so the next request replays.
+    void copy(int from,int to,int base,int extent,bool move){
+        require(from>=0 && from<4 && to>=0 && to<4 && from!=to && !jobs[from].active,"copied chat");
+        take(to,base,extent);
+        auto& a=slot[from];auto& b=slot[to];
+        const int n=b.cache->adopt(*a.cache,extent);
+        b.base=base;b.extent=(n+127)&~127;
+        for(int rank=0;rank<2;rank++)for(int j=0;j<4;j++){
+            const int ratio=j==3?1:2;
+            auto& c=*run.c[rank];c.select();
+            auto rows=[&](u16* data,int width){
+                HIP_OK(hipMemcpyAsync(data+size_t(base/ratio)*width,data+size_t(a.base/ratio)*width,
+                                      size_t(n/ratio)*width*sizeof(u16),hipMemcpyDeviceToDevice,c.stream));
+            };
+            rows(original[rank][j].rows,512);
+            rows(original[rank][j].key,128);
+        }
+        if(move){a.cache->clear();a.extent=0;}
+        printf("chat copy from=%d to=%d tokens=%d move=%d\n",from,to,n,move);
     }
     void release_prefix(Job& job,bool cancelled){
         // Only a retained prefix can keep an idle range. In particular a
