@@ -7,8 +7,10 @@ import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
+import scheduler as module
 from scheduler import Hint, Request, Scheduler, reserve, batch_policy
 
 
@@ -153,7 +155,7 @@ class Echo:
             return f"prefill {slot} 256\n"
         if verb == "cancel":
             del self.steps[slot]
-            return f"cancelled {slot}\n"
+            return f"cancelled {slot} 256\n"
         token, pos = self.steps[slot]
         self.steps[slot] = token, pos+1
         if pos == 30:
@@ -290,6 +292,23 @@ class Streams(unittest.TestCase):
         self.assertIn(("cancel", "0"), ipc.records)
         self.assertFalse(ipc.steps)
         self.assertIsNone(scheduler.failure)
+
+    def test_stopped_chat_is_remembered(self):
+        for on in (True, False):
+            with self.subTest(on=on), patch.object(module, "STOPPING", on):
+                ipc = Echo()
+                scheduler = Scheduler(ipc, ipc, 262144)
+                self.addCleanup(scheduler.close)
+                scheduler.pulse_seconds = .05
+                def disconnect():
+                    ipc.release.set()
+                    raise BrokenPipeError()
+                with self.assertRaises(BrokenPipeError):
+                    scheduler.generate(([42]*600, 128, 0., 1., 0), self.fail, True, (), disconnect)
+                # The next turn carries out the pending cancellation.
+                scheduler.generate(([43]*300, 128, 0., 1., 0), lambda _: None, True, ())
+                old = scheduler.hints.get(0)
+                self.assertEqual(bool(old and old.ids == [42]*256 and old.extent == 256), on)
 
     def test_overlapping_output_and_cancel(self):
         self.overlap(1)

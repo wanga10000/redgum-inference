@@ -1,7 +1,7 @@
 """Single writer for the worker protocol. HTTP clients never own a GPU turn."""
 from array import array
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import math
 import os
 import queue
@@ -15,6 +15,7 @@ ALIGNMENT = 128
 KEEP = enabled(7)
 PARKING = enabled(13)
 SHARING = KEEP and enabled(15)
+STOPPING = enabled(16)
 SPACING = speed(9)
 IMAGE = 129264
 HOLD_SECONDS = 90.
@@ -37,6 +38,7 @@ class Request:
     created: float = field(default_factory=time.monotonic)
     slot: int = -1
     copy: tuple = ()    # Slot of the idle chat to copy first, and whether that one is given up.
+    left: object = None # Hint for the chat that stays in the slot when the client stops.
     base: int = 0
     sent: bool = False
     retained: int = 0
@@ -191,6 +193,8 @@ def reserve_cheapest(job, active, capacity, hints):
 
     job.base, job.slot, job.retained, same, lost, copied = min(places, key=cost)
     job.copy = (best.slot, best is replaced) if copied else ()
+    source = best if copied else hints[job.slot] if same else None
+    job.left = source and replace(source, slot=job.slot, base=job.base, extent=min(source.extent, job.extent))
     job.remaining = size
     job.admitted = now
     job.warm = not copied and same >= 2048 and size-same <= 150
@@ -388,6 +392,8 @@ class Scheduler:
                                 self.hints[x.slot] = idle_hint(x) if KEEP else Hint(x.slot, x.base, x.extent, x.params[0])
                         if packet is not None:
                             x.replies.put_nowait(packet)
+                        elif finished and STOPPING and x.left:
+                            self.hints[x.slot] = x.left
         except Exception as error:
             with self.wake:
                 self.shutdown = True
@@ -541,8 +547,11 @@ class Scheduler:
         if job.cancel.is_set():
             if job.sent:
                 print("cancel", slot, file=self.writer, flush=True)
-                if self._read() != ["cancelled", str(slot)]:
+                answer = self._read()
+                if answer[:-1] != ["cancelled", str(slot)]:
                     raise RuntimeError("cancellation mismatch")
+                kept = int(answer[-1])
+                job.left = replace(idle_hint(job), extent=kept, ids=ids[:kept]) if kept else None
             return True, None
         if not job.sent:
             job.sent = True

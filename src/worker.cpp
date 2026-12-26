@@ -798,9 +798,9 @@ int main(int argc,char** argv)try{
             batch.discard_ahead();
             drain();
             source.transfers->commit();
-            streams->release_prefix(job,true);
+            const int kept=streams->release_prefix(job,true);
             job=Sequences::Job{};
-            fprintf(out,"cancelled %d\n",slot);fflush(out);
+            fprintf(out,"cancelled %d %d\n",slot,kept);fflush(out);
             continue;
         }
         if(opening){

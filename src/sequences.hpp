@@ -116,20 +116,22 @@ public:
         if(move){a.cache->clear();a.extent=0;}
         printf("chat copy from=%d to=%d tokens=%d move=%d\n",from,to,n,move);
     }
-    void release_prefix(Job& job,bool cancelled){
+    // Returns the rows that stay for the next request.
+    int release_prefix(Job& job,bool cancelled){
         // Only a retained prefix can keep an idle range. In particular a
         // completed no-cache request must not permanently disable scratch
         // loans above 32K for unrelated clients on lower slots.
         require(&job==jobs+current && job.active,"unbound stream release");
         auto& s=slot[current];
         auto& cache=*s.cache;
-        if(cache.protects_history() || (job.reusable && !cancelled)){
+        if(cache.protects_history() || (job.reusable && (!cancelled || wanga::func(16)))){
             cache.finish(job.length());
             s.extent=std::min(s.extent,cache.device_extent());
         }else{
             cache.clear();
             s.extent=0;
         }
+        return s.extent;
     }
     // For two clients, share projections and expert weights during the
     // proposal only. Each request has its own prefix, DSpark keys and RNG.

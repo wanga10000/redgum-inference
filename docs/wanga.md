@@ -44,6 +44,7 @@ The numbers are the same as in the [v0.3.0 branch](https://github.com/wanga10000
 | [`FUNC_12`](#wanga_func_12) | Serves the local network with an API key |
 | [`FUNC_13`](#wanga_func_13) | Lets the machine sleep with the model loaded |
 | [`FUNC_15`](#wanga_func_15) | Resumes at any point of a chat, also when its middle changed |
+| [`FUNC_16`](#wanga_func_16) | Keeps a chat that the client has stopped |
 | [`SPEED_8`](#wanga_speed_8) | Decodes faster in long contexts |
 | [`SPEED_9`](#wanga_speed_9) | Reads less when several clients chat at once |
 | [`SPEED_10`](#wanga_speed_10) | Selects faster in layer 20 of long contexts |
@@ -238,6 +239,27 @@ Only the 128-token windows need a checkpoint. The compressed rows of layers 2, 8
 - Random test: 64 runs of five minutes with one to four clients that start, continue, branch, edit and cancel chats, partly with images. 2,801 requests with 521 replays and 325 copies, 32 of them moves. The worker did not stop and no checked answer was wrong.
 - Speed when nothing changed in the middle: two rounds with 2K to 100K prompts, both sides from the same state. All 62 texts were identical. Full reads of 8K and 100K and two or four clients at once differed by at most 0.4%. Full reads of 24K took 0.4% less time with it (20 per side). Decoding differed by 0.0% to -0.3% at 8K to 100K and by -0.8% at 2K.
 - With four other chats in the pool one of them still has to go, as before.
+
+## WANGA_FUNC_16
+
+**Keep a chat that the client has stopped.** In concurrent mode the worker clears the prefix cache of a request that is cancelled, while the prompt is read or during the answer. The next message then reads the whole chat again. Serial mode already keeps it.
+
+1. **While reading or answering** (`src/sequences.hpp`, `src/prefix_cache.hpp`): the worker saves a checkpoint where it stopped, like at the end of a normal answer. Its `cancelled` reply also says how many rows it kept, and the scheduler remembers them.
+2. **Before the first slice** (`server/scheduler.py`): the worker has not touched the chat yet, so the scheduler only remembers it again. This part needs `FUNC_7`.
+
+It works without `FUNC_15`. With both on, a request that changes something before the stopping point also resumes. A stopped chat takes room in the pool like any other idle chat. Requests with `cache_prompt: false` are still cleared.
+
+| Client stops, then sends (one run each) | Tokens read, off | Tokens read, on | First token |
+|---|---|---|---|
+| While a 29K prompt is read, the same prompt | 29,250 | 0 | 20.8 to 0.1 s |
+| While 20K new tokens of a 37K chat are read, another question | 36,564 | 84 | 27.9 to 1.3 s |
+| During the answer, the next question (21K) | 21,326 | 99 | 16.4 to 0.9 s |
+| While it thinks, the next question (21K) | 21,026 | 34 | 16.3 to 0.4 s |
+| While it waits behind another client, the same prompt (20K) | 19,640 | 3,256 | 16.2 to 5.0 s |
+
+- Stop test with only this item on and `FUNC_15` off: the 12 requests after a stop read 5,908 instead of 149,676 tokens and waited 16.5 instead of 120.1 s for their first token in total. The checked answers were the same as without it.
+- Random test with `FUNC_15` on: six runs of five minutes with one to four clients that often stop their requests. 300 requests with 64 replays and 43 copies, 9 of them moves. The worker did not stop and no checked answer was wrong.
+- Speed without a stop: one round with 2K to 100K prompts and one, two and four clients, with `FUNC_15` and this item on or both off. All 31 texts were identical. Full reads of 8K to 100K differed by -1.4% to 0.7% in time, decoding by -0.2% to -0.4%.
 
 ## WANGA_SPEED_8
 

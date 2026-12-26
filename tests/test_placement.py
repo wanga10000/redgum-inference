@@ -111,6 +111,19 @@ class Placement(unittest.TestCase):
         self.end(job, count)
         return read
 
+    def test_stop_before_the_first_slice(self):
+        for more in (100, 9000):    # in place, and behind the other chat
+            with self.subTest(more=more):
+                self.clear(2*CONTEXT)
+                main = self.chat(self.text(5000), 30000)
+                self.turn(main, 4096)
+                self.start(self.chat([], 30000), 4096)
+                job = self.place(main+self.text(more), 4096)
+                self.live.remove(job)
+                if job.left:
+                    self.hints[job.slot] = job.left
+                self.assertLess(self.turn(main+self.text(100), 4096), 1000)
+
     def test_side_chat_beside_a_long_one(self):
         main = self.chat(self.text(20000), 160000)
         self.turn(main, 65536)

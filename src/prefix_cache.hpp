@@ -354,7 +354,8 @@ public:
     }
     void finish(int prompt){
         if(protected_rows){protect(false);protected_rows=protected_from=0;return;}
-        if(int(run.tokens.size())>prompt)snapshot(-1);
+        // Also inside a prompt, when the client has stopped it (WANGA_FUNC_16).
+        if(int(run.tokens.size())!=prompt)snapshot(-1);
         history=run.tokens;
         saved_rows=preview_rows;
         if(preview_rows){

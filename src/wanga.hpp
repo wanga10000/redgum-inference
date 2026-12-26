@@ -8,10 +8,10 @@
 #include <string>
 namespace wanga {
 // Numbers follow the v0.3.0 branch. Missing ones are not part of this branch.
-inline constexpr int funcs[]={4,6,7,8,9,10,11,13,15};
+inline constexpr int funcs[]={4,6,7,8,9,10,11,13,15,16};
 inline constexpr int speeds[]={8,9,10,11};
 struct Config {
-    bool func[16]{},speed[16]{};
+    bool func[17]{},speed[17]{};
     static bool read(const std::string& key){
         const char* v=std::getenv(key.c_str());
         if(!v || !*v || !std::strcmp(v,"0"))return false;
